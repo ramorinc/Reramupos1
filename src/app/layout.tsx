@@ -44,6 +44,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       lang="id"
       className={`${aleo.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
+      <head>
+        <link rel="manifest" href="/manifest.json" />
+      </head>
       <body className="min-h-full bg-[#EFEBDA] text-[#3D190B] selection:bg-[#601923]/20">
         <PwaRegister />
         {children}
