@@ -1,0 +1,37 @@
+import type { Metadata } from 'next';
+import localFont from 'next/font/local';
+import { JetBrains_Mono } from 'next/font/google';
+import { SHOP_CONFIG } from '@/lib/config';
+import './globals.css';
+
+const aleo = localFont({
+  src: './fonts/Aleo-VariableFont_wght.ttf',
+  variable: '--font-aleo',
+  weight: '100 900',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  variable: '--font-jetbrains-mono',
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+});
+
+export const metadata: Metadata = {
+  title: `${SHOP_CONFIG.name} — POS & Financial Analytics`,
+  description:
+    'Sistem Point of Sale (POS) modern untuk coffee shop dengan kalkulasi HPP otomatis, analitik omset, dan laporan laba rugi harian.',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html
+      lang="id"
+      className={`${aleo.variable} ${jetbrainsMono.variable} h-full antialiased`}
+    >
+      <body className="min-h-full bg-[#EFEBDA] text-[#3D190B] selection:bg-[#601923]/20">
+        {children}
+      </body>
+    </html>
+  );
+}
