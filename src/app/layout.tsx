@@ -1,7 +1,8 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import { JetBrains_Mono } from 'next/font/google';
 import { SHOP_CONFIG } from '@/lib/config';
+import { PwaRegister } from '@/components/PwaRegister';
 import './globals.css';
 
 const aleo = localFont({
@@ -21,6 +22,20 @@ export const metadata: Metadata = {
   title: `${SHOP_CONFIG.name} — POS & Financial Analytics`,
   description:
     'Sistem Point of Sale (POS) modern untuk coffee shop dengan kalkulasi HPP otomatis, analitik omset, dan laporan laba rugi harian.',
+  manifest: '/manifest.json',
+  icons: {
+    icon: '/icon-192.png',
+    apple: '/icon-192.png',
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: SHOP_CONFIG.name,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: '#601923',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -30,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${aleo.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[#EFEBDA] text-[#3D190B] selection:bg-[#601923]/20">
+        <PwaRegister />
         {children}
       </body>
     </html>
