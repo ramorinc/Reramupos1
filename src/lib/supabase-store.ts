@@ -13,11 +13,16 @@ import {
   TransactionItem,
 } from './types';
 
+function getSupabaseUrl(): string | undefined {
+  return process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+}
+
 export function isSupabaseConfigured(): boolean {
+  const url = getSupabaseUrl();
   return Boolean(
-    process.env.SUPABASE_URL &&
+    url &&
       process.env.SUPABASE_SERVICE_ROLE_KEY &&
-      !process.env.SUPABASE_URL.includes('your-project-id')
+      !url.includes('your-project-id')
   );
 }
 
@@ -25,7 +30,7 @@ let cachedClient: SupabaseClient | null = null;
 
 export function getSupabaseAdmin(): SupabaseClient {
   if (cachedClient) return cachedClient;
-  const url = process.env.SUPABASE_URL;
+  const url = getSupabaseUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) {
     throw new Error('SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi.');
@@ -286,32 +291,32 @@ export async function seedSupabaseDatabase(forceReset = false): Promise<PosDatab
     await sb.from('staff_users').delete().neq('id', '');
   }
 
-  const { error: staffErr } = await sb.from('staff_users').insert(seed.staffUsers.map(toStaffRow));
+  const { error: staffErr } = await sb.from('staff_users').upsert(seed.staffUsers.map(toStaffRow), { onConflict: 'id', ignoreDuplicates: true });
   if (staffErr) throw staffErr;
 
-  const { error: prodErr } = await sb.from('products').insert(seed.products.map(toProductRow));
+  const { error: prodErr } = await sb.from('products').upsert(seed.products.map(toProductRow), { onConflict: 'id', ignoreDuplicates: true });
   if (prodErr) throw prodErr;
 
-  const { error: shiftErr } = await sb.from('shifts').insert(seed.shifts.map(toShiftRow));
+  const { error: shiftErr } = await sb.from('shifts').upsert(seed.shifts.map(toShiftRow), { onConflict: 'id', ignoreDuplicates: true });
   if (shiftErr) throw shiftErr;
 
   if (seed.openBills.length > 0) {
-    const { error: billErr } = await sb.from('open_bills').insert(seed.openBills.map(toOpenBillRow));
+    const { error: billErr } = await sb.from('open_bills').upsert(seed.openBills.map(toOpenBillRow), { onConflict: 'id', ignoreDuplicates: true });
     if (billErr) throw billErr;
   }
 
-  const { error: expErr } = await sb.from('expenses').insert(seed.expenses.map(toExpenseRow));
+  const { error: expErr } = await sb.from('expenses').upsert(seed.expenses.map(toExpenseRow), { onConflict: 'id', ignoreDuplicates: true });
   if (expErr) throw expErr;
 
   // Insert transactions in batches of 100
   for (let i = 0; i < seed.transactions.length; i += 100) {
     const chunk = seed.transactions.slice(i, i + 100);
-    const { error: txErr } = await sb.from('transactions').insert(chunk.map(toTxRow));
+    const { error: txErr } = await sb.from('transactions').upsert(chunk.map(toTxRow), { onConflict: 'id', ignoreDuplicates: true });
     if (txErr) throw txErr;
 
     const itemChunk = chunk.flatMap(toTxItemRows);
     if (itemChunk.length > 0) {
-      const { error: itemErr } = await sb.from('transaction_items').insert(itemChunk);
+      const { error: itemErr } = await sb.from('transaction_items').upsert(itemChunk, { onConflict: 'id', ignoreDuplicates: true });
       if (itemErr) throw itemErr;
     }
   }

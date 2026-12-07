@@ -44,9 +44,12 @@ export async function POST(req: NextRequest) {
 
     return res;
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Permintaan login tidak valid.' },
-      { status: 400 }
-    );
+    const message =
+      err instanceof Error
+        ? err.message
+        : err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+          ? err.message
+          : 'Permintaan login tidak valid.';
+    return NextResponse.json({ error: message }, { status: 400 });
   }
 }
