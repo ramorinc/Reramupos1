@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY,
     sku VARCHAR(32) UNIQUE NOT NULL,
     name VARCHAR(150) NOT NULL,
-    category VARCHAR(40) NOT NULL CHECK (category IN ('Coffee', 'Non-Coffee', 'Pastry', 'Main Course')),
+    category VARCHAR(40) NOT NULL CHECK (category IN ('Coffee', 'Non-Coffee', 'Snack', 'Main Course')),
     price NUMERIC(12, 2) NOT NULL CHECK (price >= 0),
     hpp NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (hpp >= 0),
     recipe JSONB NOT NULL DEFAULT '[]'::jsonb,

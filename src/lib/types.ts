@@ -1,4 +1,4 @@
-export type ProductCategory = 'Coffee' | 'Non-Coffee' | 'Pastry' | 'Main Course';
+export type ProductCategory = 'Coffee' | 'Non-Coffee' | 'Snack' | 'Main Course';
 
 export type StaffRole = 'OWNER' | 'KASIR';
 

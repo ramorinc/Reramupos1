@@ -71,7 +71,7 @@ const CATEGORIES: Array<'Semua' | ProductCategory> = [
   'Semua',
   'Coffee',
   'Non-Coffee',
-  'Pastry',
+  'Snack',
   'Main Course',
 ];
 
@@ -145,8 +145,8 @@ export function PosTerminal({
         return Math.min(subtotal, found.value);
       }
     }
-    const manual = Number(manualDiscount.replace(/\D/g, '')) || 0;
-    return Math.min(subtotal, manual);
+    const pct = Math.min(100, Math.max(0, Number(manualDiscount) || 0));
+    return Math.round((subtotal * pct) / 100);
   }, [subtotal, voucherCode, manualDiscount]);
 
   const discountedBase = Math.max(0, subtotal - discountAmount);
@@ -227,7 +227,7 @@ export function PosTerminal({
         orderType,
         tableNumber: orderType === 'Dine-in' ? tableNumber : '',
         items: cart,
-        discountCode: voucherCode || (discountAmount > 0 ? 'MANUAL' : ''),
+        discountCode: voucherCode || (discountAmount > 0 ? `${Math.min(100, Math.max(0, Number(manualDiscount) || 0))}%` : ''),
         discountAmount,
       });
       resetCartState();
@@ -243,12 +243,20 @@ export function PosTerminal({
     if (bill.tableNumber) setTableNumber(bill.tableNumber);
     setCustomerName(bill.customerName);
     setActiveBillId(bill.id);
-    setVoucherCode(bill.discountCode && bill.discountCode !== 'MANUAL' ? bill.discountCode : '');
-    setManualDiscount(
-      bill.discountCode === 'MANUAL' && bill.discountAmount > 0
-        ? String(bill.discountAmount)
+    const isPercentCode = Boolean(bill.discountCode && bill.discountCode.endsWith('%'));
+    setVoucherCode(
+      bill.discountCode && bill.discountCode !== 'MANUAL' && !isPercentCode
+        ? bill.discountCode
         : ''
     );
+    if (isPercentCode) {
+      setManualDiscount(bill.discountCode.replace('%', ''));
+    } else if (bill.discountCode === 'MANUAL' && bill.discountAmount > 0) {
+      const billSub = bill.items.reduce((sum, it) => sum + it.unitPrice * it.quantity, 0);
+      setManualDiscount(billSub > 0 ? String(Math.round((bill.discountAmount / billSub) * 100)) : '');
+    } else {
+      setManualDiscount('');
+    }
     setShowOpenBillsModal(false);
   };
 
@@ -330,7 +338,7 @@ export function PosTerminal({
       items: cart,
       orderType,
       tableNumber: orderType === 'Dine-in' ? tableNumber : '',
-      discountCode: voucherCode || (discountAmount > 0 ? 'MANUAL' : ''),
+      discountCode: voucherCode || (discountAmount > 0 ? `${Math.min(100, Math.max(0, Number(manualDiscount) || 0))}%` : ''),
       discountAmount,
       openBillId: activeBillId ?? undefined,
       ...paymentPayload,
@@ -565,18 +573,30 @@ export function PosTerminal({
                 </button>
               );
             })}
-            <input
-              type="number"
-              min={0}
-              placeholder="Diskon Rp"
-              value={manualDiscount}
-              onChange={(e) => {
-                setVoucherCode('');
-                setVoucherError('');
-                setManualDiscount(e.target.value);
-              }}
-              className="w-24 rounded-lg border border-[#E5DBBF] bg-white px-2 py-1 text-[11px] font-mono text-[#3D190B] focus:outline-none focus:ring-1 focus:ring-[#89895D]"
-            />
+            <div className="relative flex items-center">
+              <input
+                type="number"
+                min={0}
+                max={100}
+                placeholder="Diskon %"
+                value={manualDiscount}
+                onChange={(e) => {
+                  setVoucherCode('');
+                  setVoucherError('');
+                  const val = e.target.value;
+                  if (val === '') {
+                    setManualDiscount('');
+                    return;
+                  }
+                  const num = Math.min(100, Math.max(0, Number(val) || 0));
+                  setManualDiscount(String(num));
+                }}
+                className="w-24 rounded-lg border border-[#E5DBBF] bg-white pl-2 pr-6 py-1 text-[11px] font-mono text-[#3D190B] focus:outline-none focus:ring-1 focus:ring-[#89895D]"
+              />
+              <span className="absolute right-2 text-[11px] font-bold text-[#6B5344] pointer-events-none">
+                %
+              </span>
+            </div>
           </div>
         </div>
 
@@ -588,7 +608,14 @@ export function PosTerminal({
           </div>
           {discountAmount > 0 && (
             <div className="flex justify-between text-emerald-700 font-semibold">
-              <span>Diskon {voucherCode ? `(${voucherCode})` : ''}</span>
+              <span>
+                Diskon{' '}
+                {voucherCode
+                  ? `(${voucherCode})`
+                  : manualDiscount
+                    ? `(${Math.min(100, Math.max(0, Number(manualDiscount) || 0))}%)`
+                    : ''}
+              </span>
               <span className="font-mono">-{formatIDR(discountAmount)}</span>
             </div>
           )}

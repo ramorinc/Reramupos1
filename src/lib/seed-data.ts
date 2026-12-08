@@ -89,7 +89,7 @@ export function createSeedOpenBills(shiftId: string | null): OpenBill[] {
           cartId: 'seed-c-2',
           productId: 'prod-9',
           productName: 'Butter Croissant',
-          category: 'Pastry',
+          category: 'Snack',
           basePrice: 25000,
           modifierExtraPrice: 0,
           unitPrice: 25000,
@@ -320,7 +320,7 @@ function createSeedProducts(): Product[] {
       id: 'prod-9',
       sku: 'PST-001',
       name: 'Butter Croissant',
-      category: 'Pastry',
+      category: 'Snack',
       price: 25000,
       hpp: 9200,
       recipe: [
@@ -337,7 +337,7 @@ function createSeedProducts(): Product[] {
       id: 'prod-10',
       sku: 'PST-002',
       name: 'Pain au Chocolat',
-      category: 'Pastry',
+      category: 'Snack',
       price: 28000,
       hpp: 10500,
       recipe: [
@@ -354,7 +354,7 @@ function createSeedProducts(): Product[] {
       id: 'prod-11',
       sku: 'PST-003',
       name: 'Burnt Basque Cheesecake',
-      category: 'Pastry',
+      category: 'Snack',
       price: 38000,
       hpp: 15200,
       recipe: [

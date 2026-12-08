@@ -55,8 +55,8 @@ export default function CoffeePosApp() {
     }, 3500);
   }, []);
 
-  const loadPosState = useCallback(async () => {
-    setLoading(true);
+  const loadPosState = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await fetch('/api/state', { cache: 'no-store' });
       if (res.status === 401) {
@@ -64,12 +64,15 @@ export default function CoffeePosApp() {
         setDbState(null);
         return;
       }
+      if (!res.ok) return;
       const data = (await res.json()) as PosClientState;
       setDbState(data);
     } catch {
-      showToast('error', 'Gagal memuat data POS dari server.');
+      if (!silent) {
+        showToast('error', 'Gagal memuat data POS dari server.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [showToast]);
 
@@ -93,6 +96,24 @@ export default function CoffeePosApp() {
       active = false;
     };
   }, [loadPosState]);
+
+  // Auto-sync data setiap 10 detik & saat jendela kembali aktif (tanpa refresh)
+  useEffect(() => {
+    if (!user) return;
+    const syncNow = () => {
+      if (document.visibilityState === 'visible') {
+        loadPosState(true);
+      }
+    };
+    const timer = window.setInterval(syncNow, 10000);
+    window.addEventListener('focus', syncNow);
+    document.addEventListener('visibilitychange', syncNow);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', syncNow);
+      document.removeEventListener('visibilitychange', syncNow);
+    };
+  }, [user, loadPosState]);
 
   const handleLoginSuccess = (loggedUser: LoggedInUser) => {
     setUser(loggedUser);

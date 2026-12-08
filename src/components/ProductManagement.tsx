@@ -22,7 +22,7 @@ interface ProductManagementProps {
   onDeleteProduct: (id: string) => Promise<void>;
 }
 
-const CATEGORIES: ProductCategory[] = ['Coffee', 'Non-Coffee', 'Pastry', 'Main Course'];
+const CATEGORIES: ProductCategory[] = ['Coffee', 'Non-Coffee', 'Snack', 'Main Course'];
 
 export function ProductManagement({
   products,

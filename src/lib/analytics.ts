@@ -171,7 +171,7 @@ export function buildDailyTrend(
 }
 
 export function computeCategoryBreakdown(transactions: Transaction[]): CategorySlice[] {
-  const categories: ProductCategory[] = ['Coffee', 'Non-Coffee', 'Pastry', 'Main Course'];
+  const categories: ProductCategory[] = ['Coffee', 'Non-Coffee', 'Snack', 'Main Course'];
   const map = new Map<ProductCategory, { revenue: number; qty: number; hpp: number }>();
   for (const cat of categories) {
     map.set(cat, { revenue: 0, qty: 0, hpp: 0 });

@@ -55,7 +55,7 @@ export function MenuArtwork({
       ? 'latte'
       : category === 'Non-Coffee'
         ? 'matcha'
-        : category === 'Pastry'
+        : category === 'Snack'
           ? 'croissant'
           : 'pasta');
 
@@ -124,7 +124,7 @@ export function MenuArtwork({
           {/* Coffee bean or leaf motif */}
           <circle cx="30" cy="59" r="5" fill={p.cup} opacity="0.25" />
         </g>
-      ) : category === 'Pastry' ? (
+      ) : category === 'Snack' ? (
         <g transform="translate(36, 26)">
           <ellipse cx="44" cy="54" rx="38" ry="10" fill={p.cup} stroke={p.accent} strokeWidth="2" />
           {/* Croissant / pastry */}
