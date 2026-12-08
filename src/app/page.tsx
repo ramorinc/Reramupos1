@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   LogOut,
   Settings,
-  Database,
   Wifi,
   WifiOff,
   Beaker,
@@ -675,10 +674,7 @@ export default function CoffeePosApp() {
                 <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-none whitespace-nowrap">
                   {SHOP_CONFIG.name}
                 </h1>
-                <span className="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-[#EFEBDA] whitespace-nowrap">
-                  <Database className="w-2.5 h-2.5" />
-                  {storageMode === 'supabase' ? 'Supabase' : 'Lokal'}
-                </span>
+
               </div>
               <p className="text-[11px] text-[#EFEBDA] mt-0.5 hidden sm:block whitespace-nowrap">
                 {user.displayName} ({user.role})

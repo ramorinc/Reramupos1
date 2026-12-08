@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
-import { Lock, User, ShieldCheck, Store, Loader2, Eye, EyeOff, Database } from 'lucide-react';
+import { Lock, User, ShieldCheck, Store, Loader2, Eye, EyeOff } from 'lucide-react';
 import { SHOP_CONFIG } from '@/lib/config';
 import type { UserRole } from '@/lib/auth';
 
@@ -74,10 +74,7 @@ export function LoginScreen({ storageMode, onLoginSuccess }: LoginScreenProps) {
                 className="w-full h-full object-contain rounded-full"
               />
             </div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-[11px] font-semibold text-[#EFEBDA]">
-              <Database className="w-3.5 h-3.5" />
-              {storageMode === 'supabase' ? 'Supabase Cloud DB' : 'Mode Lokal (JSON)'}
-            </span>
+
           </div>
           <div className="pt-1">
             <h1 className="text-xl font-extrabold tracking-tight">{SHOP_CONFIG.name}</h1>
