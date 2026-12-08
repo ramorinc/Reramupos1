@@ -132,6 +132,54 @@ export async function PUT(req: NextRequest) {
   }
 }
 
+
+export async function PATCH(req: NextRequest) {
+  const auth = await requireApiSession();
+  if (auth.errorResponse) return auth.errorResponse;
+
+  try {
+    const body = await req.json();
+    const id = String(body.id || '').trim();
+    if (!id) {
+      return NextResponse.json({ error: 'ID produk wajib diisi.' }, { status: 400 });
+    }
+
+    const state = isSupabaseConfigured() ? await fetchSupabaseState() : getDbState();
+    const idx = state.products.findIndex((p) => p.id === id);
+    if (idx === -1) {
+      return NextResponse.json({ error: 'Produk tidak ditemukan.' }, { status: 404 });
+    }
+
+    const existing = state.products[idx];
+    const nextStock = Math.max(0, Number(body.stock) || 0);
+    const updated: Product = {
+      ...existing,
+      stock: nextStock,
+      isAvailable: nextStock > 0 ? Boolean(body.isAvailable ?? true) : false,
+    };
+
+    if (isSupabaseConfigured()) {
+      const sb = getSupabaseAdmin();
+      const { error } = await sb
+        .from('products')
+        .update(toProductRow(updated))
+        .eq('id', updated.id);
+      if (error) throw error;
+      const next = await fetchSupabaseState();
+      return NextResponse.json({ product: updated, products: next.products });
+    }
+
+    state.products[idx] = updated;
+    persistDb(state);
+    return NextResponse.json({ product: updated, products: state.products });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Gagal memperbarui stok.' },
+      { status: 400 }
+    );
+  }
+}
+
 export async function DELETE(req: NextRequest) {
   const auth = await requireApiSession('OWNER');
   if (auth.errorResponse) return auth.errorResponse;

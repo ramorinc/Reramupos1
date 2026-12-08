@@ -8,12 +8,94 @@ import {
   OrderType,
   PaymentMethod,
   PosDatabaseState,
+  MaterialLog,
   Product,
+  RawMaterial,
   Shift,
   StaffUser,
   Transaction,
   TransactionItem,
 } from './types';
+
+export function createSeedRawMaterials(): RawMaterial[] {
+  const nowIso = new Date().toISOString();
+  return [
+    {
+      id: 'mat-beans',
+      name: 'Espresso Beans (House Blend)',
+      unit: 'gram',
+      stock: 2000,
+      minStock: 300,
+      yieldNote: '18g beans → 36ml/g espresso (rasio 1:2)',
+      updatedAt: nowIso,
+    },
+    {
+      id: 'mat-milk',
+      name: 'Fresh Milk UHT',
+      unit: 'ml',
+      stock: 5000,
+      minStock: 1000,
+      yieldNote: '150ml per cup',
+      updatedAt: nowIso,
+    },
+    {
+      id: 'mat-oat',
+      name: 'Oat Milk Barista',
+      unit: 'ml',
+      stock: 2000,
+      minStock: 500,
+      yieldNote: '150ml per cup',
+      updatedAt: nowIso,
+    },
+    {
+      id: 'mat-aren',
+      name: 'Gula Aren Cair',
+      unit: 'ml',
+      stock: 1500,
+      minStock: 300,
+      yieldNote: '25ml per cup',
+      updatedAt: nowIso,
+    },
+    {
+      id: 'mat-matcha',
+      name: 'Uji Matcha Powder',
+      unit: 'gram',
+      stock: 500,
+      minStock: 100,
+      yieldNote: '12g per cup',
+      updatedAt: nowIso,
+    },
+    {
+      id: 'mat-cup',
+      name: 'Cup Iced 14oz + Lid',
+      unit: 'pcs',
+      stock: 200,
+      minStock: 40,
+      yieldNote: '1 pcs per minuman dingin',
+      updatedAt: nowIso,
+    },
+  ];
+}
+
+export function createSeedMaterialLogs(): MaterialLog[] {
+  const now = new Date();
+  return [
+    {
+      id: 'mlog-seed-1',
+      materialId: 'mat-beans',
+      materialName: 'Espresso Beans (House Blend)',
+      unit: 'gram',
+      type: 'KALIBRASI',
+      amount: 36,
+      doseGram: 18,
+      yieldOutput: 36,
+      brewSeconds: 28,
+      cashierName: SHOP_CONFIG.defaultCashier,
+      notes: 'Kalibrasi pagi 2 shot (18g → 36ml, 28 dtk, balanced)',
+      createdAt: new Date(now.getTime() - 120 * 60 * 1000).toISOString(),
+    },
+  ];
+}
 
 export function createSeedStaffUsers(): StaffUser[] {
   const nowIso = new Date().toISOString();
@@ -692,5 +774,7 @@ export function createSeedDatabase(): PosDatabaseState {
     shifts,
     openBills: createSeedOpenBills(activeShift ? activeShift.id : null),
     staffUsers: createSeedStaffUsers(),
+    rawMaterials: createSeedRawMaterials(),
+    materialLogs: createSeedMaterialLogs(),
   };
 }

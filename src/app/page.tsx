@@ -14,6 +14,9 @@ import {
   LogOut,
   Settings,
   Database,
+  Wifi,
+  WifiOff,
+  Beaker,
 } from 'lucide-react';
 import { SHOP_CONFIG } from '@/lib/config';
 import { formatIDR } from '@/lib/format';
@@ -25,6 +28,8 @@ import {
   PaymentMethod,
   PosClientState,
   Product,
+  MaterialLogType,
+  MaterialUnit,
   StaffRole,
   Transaction,
 } from '@/lib/types';
@@ -33,10 +38,12 @@ import { AnalyticsDashboard } from '@/components/AnalyticsDashboard';
 import { ProductManagement } from '@/components/ProductManagement';
 import { ShiftHistoryView } from '@/components/ShiftHistoryView';
 import { StaffManagement } from '@/components/StaffManagement';
+import { InventoryView } from '@/components/InventoryView';
 import { LoggedInUser, LoginScreen } from '@/components/LoginScreen';
 import { SettingsModal } from '@/components/SettingsModal';
+import { playNewBillChime, playSuccessChime } from '@/lib/sound';
 
-type TabId = 'pos' | 'analytics' | 'products' | 'shifts' | 'staff';
+type TabId = 'pos' | 'analytics' | 'products' | 'inventory' | 'shifts' | 'staff';
 
 export default function CoffeePosApp() {
   const [user, setUser] = useState<LoggedInUser | null>(null);
@@ -46,6 +53,9 @@ export default function CoffeePosApp() {
   const [dbState, setDbState] = useState<PosClientState | null>(null);
   const [loading, setLoading] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [pendingOfflineCount, setPendingOfflineCount] = useState(0);
+  const prevOpenBillCountRef = React.useRef<number | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const showToast = useCallback((type: 'success' | 'error', message: string) => {
@@ -66,6 +76,14 @@ export default function CoffeePosApp() {
       }
       if (!res.ok) return;
       const data = (await res.json()) as PosClientState;
+      if (
+        silent &&
+        prevOpenBillCountRef.current !== null &&
+        data.openBills.length > prevOpenBillCountRef.current
+      ) {
+        playNewBillChime();
+      }
+      prevOpenBillCountRef.current = data.openBills.length;
       setDbState(data);
     } catch {
       if (!silent) {
@@ -97,11 +115,80 @@ export default function CoffeePosApp() {
     };
   }, [loadPosState]);
 
+  // Monitor koneksi Online/Offline & sinkronkan antrean transaksi offline
+  useEffect(() => {
+    const QUEUE_KEY = 'reramu_offline_tx_queue';
+    const readQueueCount = () => {
+      try {
+        const raw = window.localStorage.getItem(QUEUE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        setPendingOfflineCount(Array.isArray(arr) ? arr.length : 0);
+      } catch {
+        setPendingOfflineCount(0);
+      }
+    };
+
+    const flushOfflineQueue = async () => {
+      if (!navigator.onLine) return;
+      try {
+        const raw = window.localStorage.getItem(QUEUE_KEY);
+        if (!raw) return;
+        const queue = JSON.parse(raw);
+        if (!Array.isArray(queue) || queue.length === 0) return;
+
+        const remaining = [];
+        let synced = 0;
+        for (const item of queue) {
+          try {
+            const res = await fetch('/api/transactions', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(item),
+            });
+            if (res.ok) {
+              synced++;
+            } else {
+              remaining.push(item);
+            }
+          } catch {
+            remaining.push(item);
+          }
+        }
+        window.localStorage.setItem(QUEUE_KEY, JSON.stringify(remaining));
+        setPendingOfflineCount(remaining.length);
+        if (synced > 0) {
+          showToast('success', `${synced} transaksi offline berhasil disinkronkan!`);
+          loadPosState(true);
+        }
+      } catch {
+        // Ignore storage error
+      }
+    };
+
+    setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+    readQueueCount();
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      flushOfflineQueue();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [loadPosState, showToast]);
+
   // Auto-sync data setiap 10 detik & saat jendela kembali aktif (tanpa refresh)
   useEffect(() => {
     if (!user) return;
     const syncNow = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
         loadPosState(true);
       }
     };
@@ -141,19 +228,73 @@ export default function CoffeePosApp() {
     openBillId?: string;
     remainingOpenBillItems?: CartItem[];
   }): Promise<Transaction> => {
-    const res = await fetch('/api/transactions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      showToast('error', data.error || 'Transaksi gagal.');
-      throw new Error(data.error || 'Transaksi gagal');
+    try {
+      const res = await fetch('/api/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast('error', data.error || 'Transaksi gagal.');
+        throw new Error(data.error || 'Transaksi gagal');
+      }
+      setDbState(data.state);
+      playSuccessChime();
+      showToast('success', `Transaksi ${data.transaction.invoiceNumber} berhasil!`);
+      return data.transaction as Transaction;
+    } catch (err) {
+      // If network/offline error, save to local offline queue so cashier can keep operating
+      const isNetworkErr =
+        (typeof navigator !== 'undefined' && !navigator.onLine) ||
+        err instanceof TypeError;
+      if (!isNetworkErr) {
+        throw err;
+      }
+
+      const QUEUE_KEY = 'reramu_offline_tx_queue';
+      try {
+        const raw = window.localStorage.getItem(QUEUE_KEY);
+        const queue = raw ? JSON.parse(raw) : [];
+        queue.push(payload);
+        window.localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+        setPendingOfflineCount(queue.length);
+      } catch {
+        // Ignore storage error
+      }
+
+      const subtotal = payload.items.reduce((sum, it) => sum + it.unitPrice * it.quantity, 0);
+      const grandTotal = Math.max(0, subtotal - payload.discountAmount);
+      const offlineTx: Transaction = {
+        id: `offline-${Date.now()}`,
+        invoiceNumber: `OFFLINE-${String(Date.now()).slice(-6)}`,
+        shiftId: dbState?.shifts.find((sh) => sh.status === 'OPEN')?.id ?? null,
+        cashierName: dbState?.shifts.find((sh) => sh.status === 'OPEN')?.cashierName || user?.displayName || 'Kasir',
+        orderType: payload.orderType,
+        tableNumber: payload.tableNumber,
+        items: payload.items.map((it) => ({
+          ...it,
+          lineTotal: it.unitPrice * it.quantity,
+          lineHpp: it.unitHpp * it.quantity,
+        })),
+        subtotal,
+        discountCode: payload.discountCode,
+        discountAmount: payload.discountAmount,
+        taxRate: 0,
+        taxAmount: 0,
+        grandTotal,
+        totalHpp: payload.items.reduce((sum, it) => sum + it.unitHpp * it.quantity, 0),
+        paymentMethod: payload.paymentMethod,
+        amountPaid: payload.amountPaid,
+        changeAmount: payload.paymentMethod === 'Tunai' ? Math.max(0, payload.amountPaid - grandTotal) : 0,
+        paymentRef: payload.paymentRef,
+        status: 'COMPLETED',
+        createdAt: new Date().toISOString(),
+      };
+      playSuccessChime();
+      showToast('success', 'Offline: Transaksi disimpan ke antrean & akan disinkronkan otomatis saat Wi-Fi pulih.');
+      return offlineTx;
     }
-    setDbState(data.state);
-    showToast('success', `Transaksi ${data.transaction.invoiceNumber} berhasil!`);
-    return data.transaction as Transaction;
   };
 
   const handleSaveOpenBill = async (payload: {
@@ -209,6 +350,21 @@ export default function CoffeePosApp() {
     }
     setDbState((prev) => (prev ? { ...prev, products: data.products } : prev));
     showToast('success', isEdit ? 'Menu & resep HPP diperbarui.' : 'Menu baru ditambahkan.');
+  };
+
+  const handleUpdateProductStock = async (id: string, stock: number) => {
+    const res = await fetch('/api/products', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, stock }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('error', data.error || 'Gagal memperbarui stok.');
+      return;
+    }
+    setDbState((prev) => (prev ? { ...prev, products: data.products } : prev));
+    showToast('success', 'Stok menu diperbarui.');
   };
 
   const handleDeleteProduct = async (id: string) => {
@@ -368,6 +524,63 @@ export default function CoffeePosApp() {
     showToast('success', 'Akun staff dihapus.');
   };
 
+  const handleSaveMaterial = async (payload: {
+    id?: string;
+    name: string;
+    unit: MaterialUnit;
+    stock: number;
+    minStock: number;
+    yieldNote?: string;
+  }) => {
+    const res = await fetch('/api/materials', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'upsert_material', ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('error', data.error || 'Gagal menyimpan bahan baku.');
+      throw new Error(data.error);
+    }
+    setDbState(data.state);
+    showToast('success', 'Data bahan baku diperbarui.');
+  };
+
+  const handleDeleteMaterial = async (id: string) => {
+    const res = await fetch(`/api/materials?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('error', data.error || 'Gagal menghapus bahan baku.');
+      return;
+    }
+    setDbState(data.state);
+    showToast('success', 'Bahan baku dihapus.');
+  };
+
+  const handleLogMaterialUsage = async (payload: {
+    materialId: string;
+    type: MaterialLogType;
+    amount: number;
+    doseGram?: number;
+    yieldOutput?: number;
+    brewSeconds?: number;
+    cashierName: string;
+    notes?: string;
+  }) => {
+    const res = await fetch('/api/materials', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'log_usage', ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('error', data.error || 'Gagal mencatat pemakaian bahan.');
+      throw new Error(data.error);
+    }
+    setDbState(data.state);
+    showToast('success', 'Stok bahan baku berhasil diperbarui.');
+  };
+
   if (!authChecked) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#EFEBDA] text-[#601923] gap-3">
@@ -418,11 +631,16 @@ export default function CoffeePosApp() {
     },
     {
       id: 'products',
-      label: 'Menu & HPP',
-      shortLabel: 'Menu/HPP',
+      label: isOwner ? 'Menu & HPP' : 'Stok Menu',
+      shortLabel: isOwner ? 'Menu/HPP' : 'Stok',
       Icon: Package,
       badge: lowStockCount > 0 ? lowStockCount : undefined,
-      ownerOnly: true,
+    },
+    {
+      id: 'inventory',
+      label: 'Bahan & Kalibrasi',
+      shortLabel: 'Bahan',
+      Icon: Beaker,
     },
     { id: 'shifts', label: 'Shift & Harian', shortLabel: 'Shift', Icon: History },
     {
@@ -439,7 +657,7 @@ export default function CoffeePosApp() {
   return (
     <div className="min-h-screen flex flex-col bg-[#EFEBDA]">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 bg-[#601923] text-white border-b border-[#4A121A] shadow-sm">
+      <header className="sticky top-0 z-30 bg-[#601923]/95 backdrop-blur-md text-white border-b border-[#4A121A] shadow-md">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           {/* Brand */}
           <div className="flex items-center gap-2.5 shrink-0">
@@ -501,8 +719,22 @@ export default function CoffeePosApp() {
             })}
           </nav>
 
-          {/* Shift Status & Logout */}
+          {/* Shift Status, Connection & Logout */}
           <div className="flex items-center gap-2 shrink-0">
+            <span
+              title={isOnline ? 'Koneksi Online' : 'Sedang Offline (Antrean Lokal Aktif)'}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border ${
+                isOnline
+                  ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
+                  : 'bg-rose-950/70 border-rose-400/50 text-rose-200 animate-pulse'
+              }`}
+            >
+              {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">
+                {isOnline ? 'Online' : 'Offline'}
+                {pendingOfflineCount > 0 ? ` (${pendingOfflineCount})` : ''}
+              </span>
+            </span>
             <button
               type="button"
               onClick={() => setActiveTab('shifts')}
@@ -548,7 +780,7 @@ export default function CoffeePosApp() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5">
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 pt-4 pb-36 md:py-5">
         {activeTab === 'pos' && (
           <PosTerminal
             products={dbState.products}
@@ -569,11 +801,26 @@ export default function CoffeePosApp() {
           />
         )}
 
-        {activeTab === 'products' && isOwner && (
+        {activeTab === 'products' && (
           <ProductManagement
             products={dbState.products}
+            rawMaterials={dbState.rawMaterials ?? []}
+            isOwner={isOwner}
             onSaveProduct={handleSaveProduct}
             onDeleteProduct={handleDeleteProduct}
+            onUpdateStock={handleUpdateProductStock}
+          />
+        )}
+
+        {activeTab === 'inventory' && (
+          <InventoryView
+            rawMaterials={dbState.rawMaterials ?? []}
+            materialLogs={dbState.materialLogs ?? []}
+            isOwner={isOwner}
+            defaultCashierName={activeShift?.cashierName || user.displayName}
+            onSaveMaterial={handleSaveMaterial}
+            onDeleteMaterial={handleDeleteMaterial}
+            onLogUsage={handleLogMaterialUsage}
           />
         )}
 
@@ -600,8 +847,8 @@ export default function CoffeePosApp() {
 
       {/* Mobile / Tablet Bottom Nav */}
       <nav
-        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-[#E5DBBF] grid h-16 px-2 shadow-lg ${
-          navItems.length === 2 ? 'grid-cols-2' : 'grid-cols-5'
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E5DBBF] grid h-[68px] px-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(61,25,11,0.08)] ${
+          navItems.length <= 4 ? 'grid-cols-4' : 'grid-cols-6'
         }`}
       >
         {navItems.map(({ id, shortLabel, Icon, badge }) => {
@@ -611,14 +858,20 @@ export default function CoffeePosApp() {
               key={id}
               type="button"
               onClick={() => setActiveTab(id)}
-              className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-bold ${
+              className={`relative flex flex-col items-center justify-center gap-1 text-[10px] font-bold transition ${
                 active ? 'text-[#601923]' : 'text-[#89895D]'
               }`}
             >
-              <Icon className="w-5 h-5" />
-              <span>{shortLabel}</span>
+              <div
+                className={`px-3 py-1 rounded-full transition ${
+                  active ? 'bg-[#601923]/12' : ''
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+              </div>
+              <span className="leading-none">{shortLabel}</span>
               {badge !== undefined && (
-                <span className="absolute top-1.5 right-3 px-1.5 rounded-full text-[9px] font-extrabold bg-amber-500 text-white">
+                <span className="absolute top-1.5 right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-extrabold bg-[#601923] text-white flex items-center justify-center">
                   {badge}
                 </span>
               )}

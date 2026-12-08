@@ -139,3 +139,33 @@ CREATE TABLE IF NOT EXISTS expenses (
 
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date DESC);
 CREATE INDEX IF NOT EXISTS idx_expenses_shift_id ON expenses(shift_id);
+
+
+-- 8. RAW MATERIALS (STOK BAHAN BAKU: GRAM / ML / PCS)
+CREATE TABLE IF NOT EXISTS raw_materials (
+    id TEXT PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    unit VARCHAR(20) NOT NULL CHECK (unit IN ('gram', 'ml', 'pcs')),
+    stock NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    min_stock NUMERIC(12, 2) NOT NULL DEFAULT 100,
+    yield_note TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 9. MATERIAL LOGS (KALIBRASI ESPRESSO, KONSUM BARISTA, RESTOCK, WASTE)
+CREATE TABLE IF NOT EXISTS material_logs (
+    id TEXT PRIMARY KEY,
+    material_id TEXT NOT NULL REFERENCES raw_materials(id) ON DELETE CASCADE,
+    material_name VARCHAR(150) NOT NULL,
+    unit VARCHAR(20) NOT NULL,
+    type VARCHAR(30) NOT NULL CHECK (type IN ('KALIBRASI', 'KONSUM_BARISTA', 'RESTOCK', 'WASTE')),
+    amount NUMERIC(12, 2) NOT NULL,
+    dose_gram NUMERIC(10, 2),
+    yield_output NUMERIC(10, 2),
+    brew_seconds INTEGER,
+    cashier_name VARCHAR(100) NOT NULL,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_material_logs_created_at ON material_logs(created_at DESC);

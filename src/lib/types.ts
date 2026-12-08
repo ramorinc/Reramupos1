@@ -14,11 +14,42 @@ export interface StaffUser {
 
 export type PublicStaffUser = Omit<StaffUser, 'passwordHash'>;
 
+export type MaterialUnit = 'gram' | 'ml' | 'pcs';
+
+export interface RawMaterial {
+  id: string;
+  name: string;
+  unit: MaterialUnit;
+  stock: number;
+  minStock: number;
+  yieldNote?: string;
+  updatedAt: string;
+}
+
+export type MaterialLogType = 'KALIBRASI' | 'KONSUM_BARISTA' | 'RESTOCK' | 'WASTE';
+
+export interface MaterialLog {
+  id: string;
+  materialId: string;
+  materialName: string;
+  unit: MaterialUnit;
+  type: MaterialLogType;
+  amount: number;
+  doseGram?: number;
+  yieldOutput?: number;
+  brewSeconds?: number;
+  cashierName: string;
+  notes?: string;
+  createdAt: string;
+}
+
 export interface RecipeIngredient {
   id: string;
   name: string;
   qty: string;
   cost: number;
+  materialId?: string;
+  usageQty?: number;
 }
 
 export interface Product {
@@ -163,6 +194,8 @@ export interface PosDatabaseState {
   shifts: Shift[];
   openBills: OpenBill[];
   staffUsers: StaffUser[];
+  rawMaterials?: RawMaterial[];
+  materialLogs?: MaterialLog[];
 }
 
 export interface PosClientState {
@@ -172,6 +205,8 @@ export interface PosClientState {
   shifts: Shift[];
   openBills: OpenBill[];
   staffUsers?: PublicStaffUser[];
+  rawMaterials?: RawMaterial[];
+  materialLogs?: MaterialLog[];
 }
 
 export interface VoucherOption {

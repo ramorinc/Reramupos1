@@ -7,6 +7,7 @@ import {
   Clock,
   Search,
   Receipt,
+  Printer,
   RotateCcw,
   ShieldAlert,
   CheckCircle2,
@@ -16,6 +17,7 @@ import { SHOP_CONFIG } from '@/lib/config';
 import { formatDateTimeID, formatIDR, toLocalDateKey } from '@/lib/format';
 import { Shift, Transaction } from '@/lib/types';
 import { ReceiptModal } from './ReceiptModal';
+import { getConnectedBluetoothPrinterName, loadPrinterSettings, printShiftEscPos } from '@/lib/printer';
 
 interface ShiftHistoryViewProps {
   shifts: Shift[];
@@ -48,8 +50,9 @@ export function ShiftHistoryView({
   const [selectedDate, setSelectedDate] = useState<string>(() => toLocalDateKey(new Date()));
   const [query, setQuery] = useState('');
 
-  // Receipt & Refund Modals
+  // Receipt, Shift Print & Refund Modals
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
+  const [showShiftPrint, setShowShiftPrint] = useState(false);
   const [refundTarget, setRefundTarget] = useState<Transaction | null>(null);
   const [managerPin, setManagerPin] = useState('');
   const [refundReason, setRefundReason] = useState('');
@@ -227,16 +230,26 @@ export function ShiftHistoryView({
                 <span>{activeShiftStats.txCount} transaksi sukses</span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setActualCash(String(activeShift.expectedCash));
-                  setShowCloseModal(true);
-                }}
-                className="w-full py-3 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold transition cursor-pointer"
-              >
-                Tutup Kasir & Hitung Selisih Shift
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowShiftPrint(true)}
+                  className="py-3 rounded-xl border border-[#601923] bg-white hover:bg-[#EFEBDA] text-[#601923] text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  Cetak Rekap Shift
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActualCash(String(activeShift.expectedCash));
+                    setShowCloseModal(true);
+                  }}
+                  className="py-3 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  Tutup Kasir &amp; Hitung Selisih
+                </button>
+              </div>
             </div>
           ) : (
             <form onSubmit={handleOpenShiftSubmit} className="space-y-3 pt-1">
@@ -617,6 +630,70 @@ export function ShiftHistoryView({
       )}
 
       {receiptTx && <ReceiptModal transaction={receiptTx} onClose={() => setReceiptTx(null)} />}
+
+      {/* Shift Z-Report Print Modal */}
+      {showShiftPrint && activeShift && activeShiftStats && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3D190B]/55 backdrop-blur-xs p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white border border-[#E5DBBF] shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-3.5 bg-[#EFEBDA] border-b border-[#E5DBBF]">
+              <span className="text-sm font-extrabold text-[#3D190B]">Struk Rekap Shift</span>
+              <button
+                type="button"
+                onClick={() => setShowShiftPrint(false)}
+                className="p-1 rounded-lg text-[#6B5344] hover:bg-[#E5DBBF]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 bg-[#F3ECE4] flex justify-center">
+              <div
+                id="thermal-receipt-print"
+                className="w-[260px] bg-white text-[#1E140E] font-mono text-xs p-4 shadow border border-[#E5DBBF] space-y-2"
+              >
+                <div className="text-center border-b border-dashed border-[#9C9678] pb-2">
+                  <p className="font-bold text-sm uppercase">{SHOP_CONFIG.name}</p>
+                  <p className="text-[10px]">REKAP SHIFT KASIR (Z-REPORT)</p>
+                </div>
+                <div className="space-y-0.5 text-[11px] border-b border-dashed border-[#9C9678] pb-2">
+                  <div className="flex justify-between"><span>Kasir:</span><span>{activeShift.cashierName}</span></div>
+                  <div className="flex justify-between"><span>Buka:</span><span>{formatDateTimeID(activeShift.openedAt)}</span></div>
+                  <div className="flex justify-between"><span>Order:</span><span>{activeShiftStats.txCount}</span></div>
+                </div>
+                <div className="space-y-0.5 text-[11px] border-b border-dashed border-[#9C9678] pb-2">
+                  <div className="flex justify-between"><span>Modal Awal:</span><span>{formatIDR(activeShift.openingCash)}</span></div>
+                  <div className="flex justify-between"><span>Tunai:</span><span>{formatIDR(activeShiftStats.cashSales)}</span></div>
+                  <div className="flex justify-between"><span>QRIS/Kartu:</span><span>{formatIDR(activeShiftStats.nonCashSales)}</span></div>
+                  <div className="flex justify-between font-bold pt-1">
+                    <span>Total Omset:</span>
+                    <span>{formatIDR(activeShiftStats.cashSales + activeShiftStats.nonCashSales)}</span>
+                  </div>
+                </div>
+                <div className="flex justify-between font-bold text-xs">
+                  <span>Ekspektasi Laci:</span>
+                  <span>{formatIDR(activeShift.expectedCash)}</span>
+                </div>
+              </div>
+            </div>
+            <div className="p-4 bg-white border-t border-[#E5DBBF] flex gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const cfg = loadPrinterSettings();
+                  if (cfg.printMode === 'bluetooth' && getConnectedBluetoothPrinterName()) {
+                    await printShiftEscPos(activeShift, activeShiftStats, cfg.paperSize);
+                  } else {
+                    window.print();
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#601923] hover:bg-[#3D190B] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                Cetak Rekap
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

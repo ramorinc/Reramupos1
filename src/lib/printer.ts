@@ -1,6 +1,6 @@
 import { SHOP_CONFIG } from './config';
 import { formatDateTimeID, formatIDR } from './format';
-import { Transaction } from './types';
+import { CartItem, OrderType, Shift, Transaction } from './types';
 
 export type PrintMode = 'browser' | 'bluetooth';
 export type PaperSize = '58mm' | '80mm';
@@ -214,5 +214,77 @@ export async function printTestEscPos(paperSize: PaperSize): Promise<void> {
     sep,
     'Printer siap digunakan!',
   ];
+  await sendBytesToPrinter(buildEscPosBytes(lines));
+}
+
+export async function printShiftEscPos(
+  shift: Shift,
+  stats: { txCount: number; cashSales: number; nonCashSales: number },
+  paperSize: PaperSize
+): Promise<void> {
+  const width = paperSize === '58mm' ? 32 : 42;
+  const sep = '-'.repeat(width);
+  const lines: string[] = [
+    SHOP_CONFIG.name.toUpperCase(),
+    'REKAP SHIFT KASIR (Z-REPORT)',
+    sep,
+    padRow('Kasir:', shift.cashierName, width),
+    padRow('Buka:', formatDateTimeID(shift.openedAt), width),
+    padRow('Status:', shift.status, width),
+    sep,
+    padRow('Order Sukses:', String(stats.txCount), width),
+    padRow('Modal Awal:', formatIDR(shift.openingCash), width),
+    padRow('Penjualan Tunai:', formatIDR(stats.cashSales), width),
+    padRow('QRIS & Kartu:', formatIDR(stats.nonCashSales), width),
+    padRow('Total Omset:', formatIDR(stats.cashSales + stats.nonCashSales), width),
+    sep,
+    padRow('Ekspektasi Laci:', formatIDR(shift.expectedCash), width),
+  ];
+  if (shift.actualCash !== undefined) {
+    lines.push(padRow('Kas Fisik:', formatIDR(shift.actualCash), width));
+    lines.push(padRow('Selisih:', formatIDR(shift.cashVariance ?? 0), width));
+  }
+  lines.push(sep);
+  lines.push('Dicetak: ' + formatDateTimeID(new Date().toISOString()));
+
+  await sendBytesToPrinter(buildEscPosBytes(lines));
+}
+
+export async function printKotEscPos(
+  kot: {
+    orderType: OrderType;
+    tableNumber: string;
+    customerName: string;
+    cashierName: string;
+    items: CartItem[];
+  },
+  paperSize: PaperSize
+): Promise<void> {
+  const width = paperSize === '58mm' ? 32 : 42;
+  const sep = '-'.repeat(width);
+  const lines: string[] = [
+    SHOP_CONFIG.name.toUpperCase(),
+    'TIKET BAR / DAPUR (KOT)',
+    sep,
+    padRow('Tipe:', kot.tableNumber ? `${kot.orderType} (${kot.tableNumber})` : kot.orderType, width),
+    padRow('Kasir:', kot.cashierName, width),
+    padRow('Waktu:', formatDateTimeID(new Date().toISOString()), width),
+  ];
+  if (kot.customerName) {
+    lines.push(padRow('Tamu:', kot.customerName, width));
+  }
+  lines.push(sep);
+
+  for (const item of kot.items) {
+    lines.push(`${item.quantity}x ${item.productName}`);
+    if (item.modifierSummary) {
+      lines.push(`   ${item.modifierSummary}`);
+    }
+    if (item.modifiers.note) {
+      lines.push(`   * CATATAN: ${item.modifiers.note}`);
+    }
+  }
+  lines.push(sep);
+
   await sendBytesToPrinter(buildEscPosBytes(lines));
 }

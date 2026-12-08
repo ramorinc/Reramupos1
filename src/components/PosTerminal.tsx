@@ -20,6 +20,7 @@ import {
   X,
   Clock,
   User,
+  ChefHat,
 } from 'lucide-react';
 import { SHOP_CONFIG, TABLE_NUMBERS, VOUCHERS } from '@/lib/config';
 import { formatIDR, formatTimeID } from '@/lib/format';
@@ -37,6 +38,7 @@ import { MenuArtwork } from './MenuArtwork';
 import { ModifierModal } from './ModifierModal';
 import { PaymentModal } from './PaymentModal';
 import { ReceiptModal } from './ReceiptModal';
+import { KotModal } from './KotModal';
 
 interface PosTerminalProps {
   products: Product[];
@@ -99,6 +101,13 @@ export function PosTerminal({
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [completedTx, setCompletedTx] = useState<Transaction | null>(null);
+  const [kotPayload, setKotPayload] = useState<{
+    title?: string;
+    orderType: OrderType;
+    tableNumber: string;
+    customerName: string;
+    items: CartItem[];
+  } | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
   // Open Bills & Split Bill Modals
@@ -625,6 +634,26 @@ export function PosTerminal({
           </div>
         </div>
 
+        {/* Quick KOT Bar/Kitchen Ticket */}
+        {cart.length > 0 && (
+          <button
+            type="button"
+            onClick={() =>
+              setKotPayload({
+                title: 'Tiket Pesanan Bar & Dapur',
+                orderType,
+                tableNumber: orderType === 'Dine-in' ? tableNumber : '',
+                customerName,
+                items: cart,
+              })
+            }
+            className="w-full py-2 px-3 rounded-xl border border-[#89895D] bg-[#F7F4E9] hover:bg-[#E5DBBF]/60 text-[#3D190B] font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+          >
+            <ChefHat className="w-3.5 h-3.5 text-[#601923]" />
+            <span>Cetak Tiket Bar / Dapur (KOT)</span>
+          </button>
+        )}
+
         {/* Action Buttons: Save Open Bill + Pay */}
         <div className="grid grid-cols-12 gap-2">
           <button
@@ -677,7 +706,7 @@ export function PosTerminal({
         )}
 
         {/* Search & Category Tabs */}
-        <div className="bg-white rounded-2xl border border-[#E5DBBF] p-4 mb-4 space-y-3 shadow-xs">
+        <div className="bg-white/90 backdrop-blur-xs rounded-3xl border border-[#E5DBBF] p-3 sm:p-4 mb-4 space-y-3 shadow-xs">
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-[#89895D] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -685,21 +714,21 @@ export function PosTerminal({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari menu kopi, pastry, atau SKU (contoh: Gula Aren, Croissant)..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5DBBF] bg-[#EFEBDA] text-sm text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#89895D]/30 focus:border-[#89895D]"
+                placeholder="Cari kopi, snack, makanan, atau SKU..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-[#E5DBBF] bg-[#EFEBDA]/70 text-xs sm:text-sm text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#601923]/20 focus:border-[#601923]"
               />
             </div>
             <button
               type="button"
               onClick={() => setShowOpenBillsModal(true)}
-              className="lg:hidden px-3 py-2 rounded-xl bg-[#601923] text-white text-xs font-bold flex items-center gap-1.5 shrink-0"
+              className="lg:hidden px-3.5 py-2 rounded-2xl bg-[#601923] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-xs"
             >
               <ClipboardList className="w-4 h-4" />
               <span>Bill ({openBills.length})</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
             {CATEGORIES.map((cat) => {
               const active = selectedCategory === cat;
               const count =
@@ -711,16 +740,16 @@ export function PosTerminal({
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                     active
-                      ? 'bg-[#601923] text-white shadow-xs'
-                      : 'bg-[#EFEBDA] text-[#6B5344] border border-[#E5DBBF] hover:border-[#89895D]'
+                      ? 'bg-[#601923] text-[#EFEBDA] shadow-sm'
+                      : 'bg-[#F7F4E9] text-[#6B5344] border border-[#E5DBBF] hover:border-[#601923]/40'
                   }`}
                 >
                   <span>{cat}</span>
                   <span
                     className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                      active ? 'bg-white/20 text-white' : 'bg-[#E5DBBF]/70 text-[#543A2C]'
+                      active ? 'bg-white/20 text-white' : 'bg-[#E5DBBF]/80 text-[#3D190B]'
                     }`}
                   >
                     {count}
@@ -732,7 +761,7 @@ export function PosTerminal({
         </div>
 
         {/* Product Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5 pb-24 lg:pb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4 pb-6">
           {filteredProducts.map((product) => {
             const isOutOfStock = !product.isAvailable || product.stock <= 0;
             const isLowStock = !isOutOfStock && product.stock <= product.minStock;
@@ -746,13 +775,13 @@ export function PosTerminal({
                 type="button"
                 disabled={isOutOfStock}
                 onClick={() => setSelectedProduct(product)}
-                className={`group text-left rounded-2xl bg-white border transition overflow-hidden flex flex-col ${
+                className={`group text-left rounded-3xl bg-white border transition-all duration-200 overflow-hidden flex flex-col ${
                   isOutOfStock
                     ? 'border-[#E5DBBF] opacity-60 cursor-not-allowed'
-                    : 'border-[#E5DBBF] hover:border-[#89895D] hover:shadow-md cursor-pointer active:scale-[0.99]'
+                    : 'border-[#E5DBBF] shadow-xs hover:border-[#601923]/40 hover:shadow-lg hover:-translate-y-0.5 cursor-pointer active:scale-[0.98]'
                 }`}
               >
-                <div className="relative h-28 w-full overflow-hidden bg-[#E5DBBF]">
+                <div className="relative h-24 sm:h-32 w-full overflow-hidden bg-[#F7F4E9]">
                   <MenuArtwork
                     imageUrl={product.imageUrl}
                     artworkKey={product.artworkKey}
@@ -760,14 +789,15 @@ export function PosTerminal({
                     name={product.name}
                     className="w-full h-full group-hover:scale-105 transition-transform duration-300"
                   />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/10 to-transparent" />
 
                   <span
-                    className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold shadow-xs ${
+                    className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold backdrop-blur-md shadow-xs ${
                       isOutOfStock
-                        ? 'bg-rose-600 text-white'
+                        ? 'bg-rose-600/95 text-white'
                         : isLowStock
-                          ? 'bg-amber-500 text-white'
-                          : 'bg-white/90 text-[#1F7A54]'
+                          ? 'bg-amber-500/95 text-white'
+                          : 'bg-white/85 text-[#1F7A54]'
                     }`}
                   >
                     {isOutOfStock
@@ -778,28 +808,28 @@ export function PosTerminal({
                   </span>
 
                   {inCartQty > 0 && (
-                    <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#601923] text-white text-xs font-bold flex items-center justify-center shadow">
+                    <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#601923] text-white text-xs font-extrabold flex items-center justify-center shadow ring-2 ring-white">
                       {inCartQty}
                     </span>
                   )}
                 </div>
 
-                <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
+                <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col justify-between gap-2">
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#89895D]">
+                    <span className="inline-block text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-[#89895D]">
                       {product.category}
-                    </p>
-                    <h3 className="text-sm font-bold text-[#3D190B] line-clamp-2 leading-snug mt-0.5">
+                    </span>
+                    <h3 className="text-xs sm:text-sm font-bold text-[#3D190B] line-clamp-2 leading-snug mt-0.5">
                       {product.name}
                     </h3>
                   </div>
 
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-sm font-mono font-extrabold text-[#601923]">
+                  <div className="flex items-center justify-between gap-1 pt-1">
+                    <span className="text-xs sm:text-sm font-mono font-extrabold text-[#601923]">
                       {formatIDR(product.price)}
                     </span>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-[#EFEBDA] text-[#6B5344] border border-[#E5DBBF]">
-                      + Pilih
+                    <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#601923] group-hover:bg-[#3D190B] text-[#EFEBDA] flex items-center justify-center shadow-xs transition shrink-0">
+                      <Plus className="w-4 h-4" />
                     </span>
                   </div>
                 </div>
@@ -821,31 +851,39 @@ export function PosTerminal({
       </div>
 
       {/* Mobile Floating Cart Button */}
-      <div className="lg:hidden fixed bottom-20 left-4 right-4 z-30">
+      <div className="lg:hidden fixed bottom-[76px] left-3 right-3 z-30">
         <button
           type="button"
           onClick={() => setMobileCartOpen(true)}
-          className="w-full py-3.5 px-5 rounded-2xl bg-[#601923] text-white shadow-xl flex items-center justify-between font-bold text-sm"
+          className="w-full py-3 px-4 rounded-2xl bg-[#601923]/95 backdrop-blur-md text-white shadow-2xl border border-white/15 flex items-center justify-between font-bold text-xs sm:text-sm active:scale-[0.99] transition"
         >
           <span className="flex items-center gap-2">
-            <ShoppingBag className="w-4 h-4" />
-            Keranjang ({totalCartItems} item)
+            <span className="w-7 h-7 rounded-xl bg-white/15 flex items-center justify-center">
+              <ShoppingBag className="w-4 h-4" />
+            </span>
+            <span>
+              Keranjang · <strong>{totalCartItems}</strong> item
+            </span>
           </span>
-          <span className="font-mono">{formatIDR(grandTotal)}</span>
+          <span className="font-mono text-sm font-extrabold text-[#EFEBDA]">
+            {formatIDR(grandTotal)}
+          </span>
         </button>
       </div>
 
       {/* Mobile Cart Drawer */}
       {mobileCartOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-[#3D190B]/50 backdrop-blur-xs flex flex-col justify-end">
-          <div className="h-[85vh] bg-[#EFEBDA] rounded-t-3xl p-3 flex flex-col">
-            <div className="flex justify-center pb-2">
+        <div className="lg:hidden fixed inset-0 z-50 bg-[#3D190B]/55 backdrop-blur-xs flex flex-col justify-end">
+          <div className="h-[88dvh] bg-[#EFEBDA] rounded-t-3xl p-3 flex flex-col shadow-2xl">
+            <div className="flex items-center justify-between px-2 pb-2">
+              <span className="text-xs font-extrabold text-[#601923]">Detail Pesanan</span>
               <button
                 type="button"
                 onClick={() => setMobileCartOpen(false)}
-                className="px-4 py-1 rounded-full bg-[#E5DBBF] text-xs font-bold text-[#601923]"
+                className="px-3 py-1 rounded-full bg-[#E5DBBF] text-xs font-bold text-[#601923] flex items-center gap-1"
               >
-                Tutup Keranjang
+                <X className="w-3.5 h-3.5" />
+                Tutup
               </button>
             </div>
             <div className="flex-1 min-h-0">{cartPanel}</div>
@@ -949,6 +987,23 @@ export function PosTerminal({
                       </div>
 
                       <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setKotPayload({
+                              title: `Tiket KOT · ${bill.billNumber}`,
+                              orderType: bill.orderType,
+                              tableNumber: bill.tableNumber,
+                              customerName: bill.customerName,
+                              items: bill.items,
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-xl border border-[#89895D] bg-white hover:bg-[#EFEBDA] text-[#3D190B] text-xs font-bold flex items-center gap-1 cursor-pointer"
+                          title="Cetak Tiket Bar/Dapur"
+                        >
+                          <ChefHat className="w-3.5 h-3.5 text-[#601923]" />
+                          KOT
+                        </button>
                         <button
                           type="button"
                           onClick={() => onDeleteOpenBill(bill.id)}
@@ -1110,6 +1165,18 @@ export function PosTerminal({
             setPendingSplitPayload(null);
           }}
           onCompletePayment={handleCompletePayment}
+        />
+      )}
+
+      {kotPayload && (
+        <KotModal
+          title={kotPayload.title}
+          orderType={kotPayload.orderType}
+          tableNumber={kotPayload.tableNumber}
+          customerName={kotPayload.customerName}
+          cashierName={activeShift?.cashierName || SHOP_CONFIG.defaultCashier}
+          items={kotPayload.items}
+          onClose={() => setKotPayload(null)}
         />
       )}
 

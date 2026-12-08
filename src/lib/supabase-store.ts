@@ -5,7 +5,11 @@ import {
   OpenBill,
   PosClientState,
   PosDatabaseState,
+  MaterialLog,
+  MaterialLogType,
+  MaterialUnit,
   Product,
+  RawMaterial,
   Shift,
   StaffRole,
   StaffUser,
@@ -255,6 +259,64 @@ export function toStaffRow(u: StaffUser) {
   };
 }
 
+export function toRawMaterialRow(m: RawMaterial) {
+  return {
+    id: m.id,
+    name: m.name,
+    unit: m.unit,
+    stock: m.stock,
+    min_stock: m.minStock,
+    yield_note: m.yieldNote ?? null,
+    updated_at: m.updatedAt,
+  };
+}
+
+export function mapRawMaterialRow(r: Record<string, unknown>): RawMaterial {
+  return {
+    id: String(r.id),
+    name: String(r.name),
+    unit: r.unit as MaterialUnit,
+    stock: Number(r.stock),
+    minStock: Number(r.min_stock),
+    yieldNote: r.yield_note ? String(r.yield_note) : undefined,
+    updatedAt: String(r.updated_at),
+  };
+}
+
+export function toMaterialLogRow(l: MaterialLog) {
+  return {
+    id: l.id,
+    material_id: l.materialId,
+    material_name: l.materialName,
+    unit: l.unit,
+    type: l.type,
+    amount: l.amount,
+    dose_gram: l.doseGram ?? null,
+    yield_output: l.yieldOutput ?? null,
+    brew_seconds: l.brewSeconds ?? null,
+    cashier_name: l.cashierName,
+    notes: l.notes ?? null,
+    created_at: l.createdAt,
+  };
+}
+
+export function mapMaterialLogRow(r: Record<string, unknown>): MaterialLog {
+  return {
+    id: String(r.id),
+    materialId: String(r.material_id),
+    materialName: String(r.material_name),
+    unit: r.unit as MaterialUnit,
+    type: r.type as MaterialLogType,
+    amount: Number(r.amount),
+    doseGram: r.dose_gram !== null && r.dose_gram !== undefined ? Number(r.dose_gram) : undefined,
+    yieldOutput: r.yield_output !== null && r.yield_output !== undefined ? Number(r.yield_output) : undefined,
+    brewSeconds: r.brew_seconds !== null && r.brew_seconds !== undefined ? Number(r.brew_seconds) : undefined,
+    cashierName: String(r.cashier_name),
+    notes: r.notes ? String(r.notes) : undefined,
+    createdAt: String(r.created_at),
+  };
+}
+
 export function sanitizeStateForClient(
   state: PosDatabaseState,
   role: StaffRole
@@ -265,6 +327,8 @@ export function sanitizeStateForClient(
     expenses: state.expenses,
     shifts: state.shifts,
     openBills: state.openBills ?? [],
+    rawMaterials: state.rawMaterials ?? [],
+    materialLogs: state.materialLogs ?? [],
   };
   if (role === 'OWNER') {
     base.staffUsers = (state.staffUsers ?? []).map(
@@ -383,6 +447,23 @@ export async function fetchSupabaseState(): Promise<PosDatabaseState> {
     createdAt: String(r.created_at),
   }));
 
+  let rawMaterials: RawMaterial[] = [];
+  let materialLogs: MaterialLog[] = [];
+  try {
+    const [matRes, mlogRes] = await Promise.all([
+      sb.from('raw_materials').select('*').order('name', { ascending: true }),
+      sb.from('material_logs').select('*').order('created_at', { ascending: false }).limit(200),
+    ]);
+    if (!matRes.error && matRes.data) {
+      rawMaterials = matRes.data.map(mapRawMaterialRow);
+    }
+    if (!mlogRes.error && mlogRes.data) {
+      materialLogs = mlogRes.data.map(mapMaterialLogRow);
+    }
+  } catch {
+    // Graceful fallback if raw_materials/material_logs tables are not yet created
+  }
+
   return {
     products: (prodRes.data ?? []).map(mapProductRow),
     shifts: (shiftRes.data ?? []).map(mapShiftRow),
@@ -390,5 +471,7 @@ export async function fetchSupabaseState(): Promise<PosDatabaseState> {
     transactions,
     openBills: (billRes.data ?? []).map(mapOpenBillRow),
     staffUsers: (staffRes.data ?? []).map(mapStaffRow),
+    rawMaterials,
+    materialLogs,
   };
 }

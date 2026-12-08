@@ -3,6 +3,8 @@ import path from 'node:path';
 import {
   createSeedDatabase,
   createSeedOpenBills,
+  createSeedMaterialLogs,
+  createSeedRawMaterials,
   createSeedStaffUsers,
 } from './seed-data';
 import { PosDatabaseState } from './types';
@@ -34,6 +36,13 @@ function ensureDbLoaded(): PosDatabaseState {
             Array.isArray(parsed.staffUsers) && parsed.staffUsers.length > 0
               ? parsed.staffUsers
               : createSeedStaffUsers(),
+          rawMaterials:
+            Array.isArray(parsed.rawMaterials) && parsed.rawMaterials.length > 0
+              ? parsed.rawMaterials
+              : createSeedRawMaterials(),
+          materialLogs: Array.isArray(parsed.materialLogs)
+            ? parsed.materialLogs
+            : createSeedMaterialLogs(),
         };
         memoryStore = hydrated;
         if (!Array.isArray(parsed.openBills) || !Array.isArray(parsed.staffUsers)) {

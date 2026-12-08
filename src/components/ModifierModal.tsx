@@ -78,7 +78,7 @@ export function ModifierModal({ product, onClose, onConfirm }: ModifierModalProp
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3D190B]/50 backdrop-blur-xs p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white border border-[#E5DBBF] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="w-full max-w-lg rounded-3xl bg-white border border-[#E5DBBF] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 px-6 py-4 bg-[#EFEBDA] border-b border-[#E5DBBF]">
           <div>
@@ -236,20 +236,54 @@ export function ModifierModal({ product, onClose, onConfirm }: ModifierModalProp
             </div>
           )}
 
-          {/* Catatan Khusus */}
+          {/* Catatan Khusus Barista / Dapur */}
           <div>
             <label className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#6B5344] mb-2">
               <MessageSquare className="w-3.5 h-3.5" />
               Catatan Khusus Barista / Dapur
             </label>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {(isDrink
+                ? ['Es Dipisah', 'Less Ice', 'Extra Shot', 'Pisah Gula', 'Tanpa Sedotan']
+                : ['Hangatkan', 'Potong 2', 'Pisah Saus', 'Pedas', 'Tidak Pedas']
+              ).map((preset) => {
+                const active = note.toLowerCase().includes(preset.toLowerCase());
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      if (active) {
+                        setNote((prev) =>
+                          prev
+                            .split(',')
+                            .map((x) => x.trim())
+                            .filter((x) => x.toLowerCase() !== preset.toLowerCase())
+                            .join(', ')
+                        );
+                      } else {
+                        setNote((prev) => (prev.trim() ? `${prev.trim()}, ${preset}` : preset));
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                      active
+                        ? 'bg-[#601923] text-white border-[#601923]'
+                        : 'bg-[#F7F4E9] text-[#543A2C] border-[#E5DBBF] hover:border-[#601923]/40'
+                    }`}
+                  >
+                    + {preset}
+                  </button>
+                );
+              })}
+            </div>
             <input
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={
                 isDrink
-                  ? 'Contoh: Extra es batu, pisah gula, jangan terlalu panas...'
-                  : 'Contoh: Hangatkan croissant, potong dua, pisah saus...'
+                  ? 'Atau ketik catatan lain (mis: jangan terlalu panas)...'
+                  : 'Atau ketik catatan lain untuk dapur...'
               }
               className="w-full rounded-xl border border-[#E5DBBF] bg-[#EFEBDA] px-3.5 py-2.5 text-sm text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#89895D]/30 focus:border-[#89895D]"
             />

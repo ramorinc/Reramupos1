@@ -10,6 +10,7 @@ import {
   sanitizeStateForClient,
   toOpenBillRow,
   toProductRow,
+  toRawMaterialRow,
   toShiftRow,
   toTxItemRows,
   toTxRow,
@@ -85,6 +86,8 @@ export async function POST(req: NextRequest) {
     });
 
     const updatedProducts = [];
+    const materialDeductMap = new Map<string, number>();
+
     for (const [pid, neededQty] of qtyByProduct.entries()) {
       const product = state.products.find((p) => p.id === pid);
       if (product) {
@@ -93,6 +96,25 @@ export async function POST(req: NextRequest) {
           product.isAvailable = false;
         }
         updatedProducts.push(product);
+
+        for (const ing of product.recipe ?? []) {
+          if (ing.materialId && ing.usageQty && ing.usageQty > 0) {
+            materialDeductMap.set(
+              ing.materialId,
+              (materialDeductMap.get(ing.materialId) ?? 0) + ing.usageQty * neededQty
+            );
+          }
+        }
+      }
+    }
+
+    const updatedMaterials = [];
+    for (const [matId, deductAmt] of materialDeductMap.entries()) {
+      const mat = (state.rawMaterials ?? []).find((m) => m.id === matId);
+      if (mat) {
+        mat.stock = Math.max(0, Number((mat.stock - deductAmt).toFixed(2)));
+        mat.updatedAt = new Date().toISOString();
+        updatedMaterials.push(mat);
       }
     }
 
@@ -173,6 +195,13 @@ export async function POST(req: NextRequest) {
 
       for (const p of updatedProducts) {
         await sb.from('products').update(toProductRow(p)).eq('id', p.id);
+      }
+      for (const m of updatedMaterials) {
+        try {
+          await sb.from('raw_materials').update(toRawMaterialRow(m)).eq('id', m.id);
+        } catch {
+          // Ignore if raw_materials table not yet created
+        }
       }
       if (paymentMethod === 'Tunai') {
         await sb.from('shifts').update(toShiftRow(activeShift)).eq('id', activeShift.id);
