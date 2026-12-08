@@ -292,6 +292,7 @@ export function ProductManagement({
       {showModal && (
         <ProductFormModal
           initial={editingProduct}
+          rawMaterials={rawMaterials}
           onClose={() => setShowModal(false)}
           onSubmit={async (payload) => {
             await onSaveProduct(payload, Boolean(editingProduct));

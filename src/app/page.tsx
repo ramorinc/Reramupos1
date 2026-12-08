@@ -271,8 +271,9 @@ export default function CoffeePosApp() {
         cashierName: dbState?.shifts.find((sh) => sh.status === 'OPEN')?.cashierName || user?.displayName || 'Kasir',
         orderType: payload.orderType,
         tableNumber: payload.tableNumber,
-        items: payload.items.map((it) => ({
+        items: payload.items.map((it, idx) => ({
           ...it,
+          id: `offline-item-${idx}-${Date.now()}`,
           lineTotal: it.unitPrice * it.quantity,
           lineHpp: it.unitHpp * it.quantity,
         })),
