@@ -219,13 +219,14 @@ export async function printTestEscPos(paperSize: PaperSize): Promise<void> {
 
 export async function printShiftEscPos(
   shift: Shift,
-  stats: { txCount: number; cashSales: number; nonCashSales: number },
+  stats: { txCount: number; cashSales: number; qrisSales: number; cardSales: number },
   paperSize: PaperSize
 ): Promise<void> {
   const width = paperSize === '58mm' ? 32 : 42;
   const sep = '-'.repeat(width);
   const lines: string[] = [
     SHOP_CONFIG.name.toUpperCase(),
+    SHOP_CONFIG.address,
     'REKAP SHIFT KASIR (Z-REPORT)',
     sep,
     padRow('Kasir:', shift.cashierName, width),
@@ -235,8 +236,9 @@ export async function printShiftEscPos(
     padRow('Order Sukses:', String(stats.txCount), width),
     padRow('Modal Awal:', formatIDR(shift.openingCash), width),
     padRow('Penjualan Tunai:', formatIDR(stats.cashSales), width),
-    padRow('QRIS & Kartu:', formatIDR(stats.nonCashSales), width),
-    padRow('Total Omset:', formatIDR(stats.cashSales + stats.nonCashSales), width),
+    padRow('Penjualan QRIS:', formatIDR(stats.qrisSales), width),
+    padRow('Penjualan Kartu:', formatIDR(stats.cardSales), width),
+    padRow('Total Omset:', formatIDR(stats.cashSales + stats.qrisSales + stats.cardSales), width),
     sep,
     padRow('Ekspektasi Laci:', formatIDR(shift.expectedCash), width),
   ];
@@ -285,6 +287,67 @@ export async function printKotEscPos(
     }
   }
   lines.push(sep);
+
+  await sendBytesToPrinter(buildEscPosBytes(lines));
+}
+
+export async function printDailySalesEscPos(
+  report: {
+    date: string;
+    cashierName: string;
+    openingCash?: number;
+    expectedCash?: number;
+    actualCash?: number;
+    variance?: number;
+    txCount: number;
+    refundCount: number;
+    tunai: number;
+    qris: number;
+    kartu: number;
+    totalDiscount: number;
+    totalSales: number;
+    topItems: Array<{ name: string; qty: number; total: number }>;
+  },
+  paperSize: PaperSize
+): Promise<void> {
+  const width = paperSize === '58mm' ? 32 : 42;
+  const sep = '-'.repeat(width);
+  const lines: string[] = [
+    SHOP_CONFIG.name.toUpperCase(),
+    SHOP_CONFIG.address,
+    'DAILY SALES REPORT (TUTUP KASIR)',
+    sep,
+    padRow('Tanggal:', report.date, width),
+    padRow('Kasir:', report.cashierName, width),
+    padRow('Dicetak:', formatDateTimeID(new Date().toISOString()), width),
+    sep,
+    padRow('Order Sukses:', String(report.txCount), width),
+    padRow('Void / Refund:', String(report.refundCount), width),
+    padRow('Tunai:', formatIDR(report.tunai), width),
+    padRow('QRIS:', formatIDR(report.qris), width),
+    padRow('Kartu:', formatIDR(report.kartu), width),
+    padRow('Total Diskon:', formatIDR(report.totalDiscount), width),
+    padRow('TOTAL OMSET:', formatIDR(report.totalSales), width),
+  ];
+
+  if (report.actualCash !== undefined && report.expectedCash !== undefined) {
+    lines.push(sep);
+    lines.push(padRow('Modal Awal:', formatIDR(report.openingCash ?? 0), width));
+    lines.push(padRow('Ekspektasi Laci:', formatIDR(report.expectedCash), width));
+    lines.push(padRow('Kas Fisik:', formatIDR(report.actualCash), width));
+    lines.push(padRow('Selisih Laci:', formatIDR(report.variance ?? 0), width));
+  }
+
+  if (report.topItems.length > 0) {
+    lines.push(sep);
+    lines.push('ITEM TERJUAL HARI INI:');
+    for (const it of report.topItems) {
+      lines.push(padRow(`${it.qty}x ${it.name}`, formatIDR(it.total), width));
+    }
+  }
+
+  lines.push(sep);
+  lines.push('Laporan Harian Selesai');
 
   await sendBytesToPrinter(buildEscPosBytes(lines));
 }

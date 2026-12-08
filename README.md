@@ -1,4 +1,4 @@
-# Reramu Coffee Shop — Point of Sale (POS) & Financial Analytics
+# Reramu Coffee House — Point of Sale (POS) & Financial Analytics
 
 Aplikasi web Point of Sale (POS) modern untuk coffee shop dibangun dengan **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Recharts**, **Lucide Icons**, dan dukungan **Supabase (PostgreSQL)** serta penyimpanan lokal JSON.
 

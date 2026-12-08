@@ -1,5 +1,5 @@
 -- ============================================================================
--- Reramu Coffee Shop POS Database Schema (PostgreSQL / Supabase)
+-- Reramu Coffee House POS Database Schema (PostgreSQL / Supabase)
 -- Jalankan seluruh script ini di Supabase Dashboard -> SQL Editor
 -- ============================================================================
 

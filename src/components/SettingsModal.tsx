@@ -95,7 +95,7 @@ export function SettingsModal({ state, onClose, onNotify }: SettingsModalProps) 
     const today = toLocalDateKey(new Date());
     const payload = {
       exportedAt: new Date().toISOString(),
-      app: 'Reramu Coffee Shop POS',
+      app: 'Reramu Coffee House POS',
       data: state,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });

@@ -1,9 +1,9 @@
 import { VoucherOption } from './types';
 
 export const SHOP_CONFIG = {
-  name: 'Reramu Coffee Shop',
+  name: 'Reramu Coffee House',
   tagline: 'Specialty Coffee & Artisan Kitchen',
-  address: 'Jl. Kemang Raya No. 42, Jakarta Selatan',
+  address: 'Jl. Pangeran Diponegoro, Dusun III, Kragilan, Kec. Mojosongo, Kabupaten Boyolali, Jawa Tengah 57323',
   phone: '0812-8899-4455',
   instagram: '@reramucoffeeshop',
   taxRate: 0, // Tanpa PB1

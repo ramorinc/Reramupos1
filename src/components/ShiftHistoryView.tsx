@@ -17,7 +17,7 @@ import { SHOP_CONFIG } from '@/lib/config';
 import { formatDateTimeID, formatIDR, toLocalDateKey } from '@/lib/format';
 import { Shift, Transaction } from '@/lib/types';
 import { ReceiptModal } from './ReceiptModal';
-import { getConnectedBluetoothPrinterName, loadPrinterSettings, printShiftEscPos } from '@/lib/printer';
+import { getConnectedBluetoothPrinterName, loadPrinterSettings, printDailySalesEscPos, printShiftEscPos } from '@/lib/printer';
 
 interface ShiftHistoryViewProps {
   shifts: Shift[];
@@ -53,6 +53,14 @@ export function ShiftHistoryView({
   // Receipt, Shift Print & Refund Modals
   const [receiptTx, setReceiptTx] = useState<Transaction | null>(null);
   const [showShiftPrint, setShowShiftPrint] = useState(false);
+  const [dailyReportData, setDailyReportData] = useState<{
+    date: string;
+    cashierName: string;
+    openingCash?: number;
+    expectedCash?: number;
+    actualCash?: number;
+    variance?: number;
+  } | null>(null);
   const [refundTarget, setRefundTarget] = useState<Transaction | null>(null);
   const [managerPin, setManagerPin] = useState('');
   const [refundReason, setRefundReason] = useState('');
@@ -67,13 +75,17 @@ export function ShiftHistoryView({
     const cashSales = shiftTxs
       .filter((t) => t.paymentMethod === 'Tunai')
       .reduce((s, t) => s + t.grandTotal, 0);
-    const nonCashSales = shiftTxs
-      .filter((t) => t.paymentMethod !== 'Tunai')
+    const qrisSales = shiftTxs
+      .filter((t) => t.paymentMethod === 'QRIS')
+      .reduce((s, t) => s + t.grandTotal, 0);
+    const cardSales = shiftTxs
+      .filter((t) => t.paymentMethod === 'Kartu')
       .reduce((s, t) => s + t.grandTotal, 0);
     return {
       txCount: shiftTxs.length,
       cashSales,
-      nonCashSales,
+      qrisSales,
+      cardSales,
     };
   }, [activeShift, transactions]);
 
@@ -95,17 +107,40 @@ export function ShiftHistoryView({
 
   const dailySummary = useMemo(() => {
     const valid = filteredTransactions.filter((t) => t.status === 'COMPLETED');
+    const refunded = filteredTransactions.filter((t) => t.status === 'REFUNDED');
     const tunai = valid
       .filter((t) => t.paymentMethod === 'Tunai')
       .reduce((sum, t) => sum + t.grandTotal, 0);
-    const nonTunai = valid
-      .filter((t) => t.paymentMethod !== 'Tunai')
+    const qris = valid
+      .filter((t) => t.paymentMethod === 'QRIS')
       .reduce((sum, t) => sum + t.grandTotal, 0);
+    const kartu = valid
+      .filter((t) => t.paymentMethod === 'Kartu')
+      .reduce((sum, t) => sum + t.grandTotal, 0);
+    const totalDiscount = valid.reduce((sum, t) => sum + t.discountAmount, 0);
+    const nonTunai = qris + kartu;
+
+    const itemMap = new Map<string, { name: string; qty: number; total: number }>();
+    for (const tx of valid) {
+      for (const it of tx.items) {
+        const cur = itemMap.get(it.productName) ?? { name: it.productName, qty: 0, total: 0 };
+        cur.qty += it.quantity;
+        cur.total += it.lineTotal;
+        itemMap.set(it.productName, cur);
+      }
+    }
+    const topItems = Array.from(itemMap.values()).sort((a, b) => b.qty - a.qty);
+
     return {
       count: valid.length,
+      refundCount: refunded.length,
       tunai,
+      qris,
+      kartu,
       nonTunai,
+      totalDiscount,
       total: tunai + nonTunai,
+      topItems,
     };
   }, [filteredTransactions]);
 
@@ -121,14 +156,25 @@ export function ShiftHistoryView({
   const handleCloseShiftSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeShift) return;
+    const actualNum = Number(actualCash) || 0;
+    const snapshot = {
+      date: toLocalDateKey(new Date()),
+      cashierName: activeShift.cashierName,
+      openingCash: activeShift.openingCash,
+      expectedCash: activeShift.expectedCash,
+      actualCash: actualNum,
+      variance: actualNum - activeShift.expectedCash,
+    };
     await onCloseShift({
       shiftId: activeShift.id,
-      actualCash: Number(actualCash) || 0,
+      actualCash: actualNum,
       notes: closingNotes.trim(),
     });
     setShowCloseModal(false);
     setActualCash('');
     setClosingNotes('');
+    setSelectedDate(snapshot.date);
+    setDailyReportData(snapshot);
   };
 
   const handleRefundSubmit = async (e: React.FormEvent) => {
@@ -209,9 +255,15 @@ export function ShiftHistoryView({
                   </span>
                 </div>
                 <div className="rounded-xl bg-[#EFEBDA] border border-[#E5DBBF] p-3">
-                  <span className="text-[#6B5344] block">QRIS & Kartu</span>
+                  <span className="text-[#6B5344] block">QRIS</span>
                   <span className="font-mono font-extrabold text-sm text-[#601923]">
-                    {formatIDR(activeShiftStats.nonCashSales)}
+                    {formatIDR(activeShiftStats.qrisSales)}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-[#EFEBDA] border border-[#E5DBBF] p-3">
+                  <span className="text-[#6B5344] block">Kartu</span>
+                  <span className="font-mono font-extrabold text-sm text-[#601923]">
+                    {formatIDR(activeShiftStats.cardSales)}
                   </span>
                 </div>
                 <div className="rounded-xl bg-[#601923] text-white p-3">
@@ -342,7 +394,7 @@ export function ShiftHistoryView({
             </div>
           </div>
 
-          <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="p-5 grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div className="rounded-xl bg-[#F7F4E9] border border-[#E5DBBF] p-3.5">
               <p className="text-[11px] font-bold text-[#6B5344]">Order Sukses</p>
               <p className="text-lg font-extrabold text-[#3D190B] mt-1">{dailySummary.count}</p>
@@ -354,9 +406,15 @@ export function ShiftHistoryView({
               </p>
             </div>
             <div className="rounded-xl bg-[#F7F4E9] border border-[#E5DBBF] p-3.5">
-              <p className="text-[11px] font-bold text-[#6B5344]">Non-Tunai</p>
+              <p className="text-[11px] font-bold text-[#6B5344]">QRIS</p>
               <p className="text-base font-mono font-extrabold text-[#3D190B] mt-1">
-                {formatIDR(dailySummary.nonTunai)}
+                {formatIDR(dailySummary.qris)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#F7F4E9] border border-[#E5DBBF] p-3.5">
+              <p className="text-[11px] font-bold text-[#6B5344]">Kartu</p>
+              <p className="text-base font-mono font-extrabold text-[#3D190B] mt-1">
+                {formatIDR(dailySummary.kartu)}
               </p>
             </div>
             <div className="rounded-xl bg-[#601923] text-white p-3.5">
@@ -365,6 +423,22 @@ export function ShiftHistoryView({
                 {formatIDR(dailySummary.total)}
               </p>
             </div>
+          </div>
+
+          <div className="px-5 pb-4 flex justify-end">
+            <button
+              type="button"
+              onClick={() =>
+                setDailyReportData({
+                  date: selectedDate,
+                  cashierName: activeShift?.cashierName || shifts[0]?.cashierName || SHOP_CONFIG.defaultCashier,
+                })
+              }
+              className="px-3.5 py-2 rounded-xl border border-[#601923] bg-white hover:bg-[#EFEBDA] text-[#601923] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Cetak Daily Sales Report
+            </button>
           </div>
         </div>
       </div>
@@ -650,9 +724,10 @@ export function ShiftHistoryView({
                 id="thermal-receipt-print"
                 className="w-[260px] bg-white text-[#1E140E] font-mono text-xs p-4 shadow border border-[#E5DBBF] space-y-2"
               >
-                <div className="text-center border-b border-dashed border-[#9C9678] pb-2">
+                <div className="text-center border-b border-dashed border-[#9C9678] pb-2 space-y-0.5">
                   <p className="font-bold text-sm uppercase">{SHOP_CONFIG.name}</p>
-                  <p className="text-[10px]">REKAP SHIFT KASIR (Z-REPORT)</p>
+                  <p className="text-[9px] text-[#5E4A3E] leading-tight">{SHOP_CONFIG.address}</p>
+                  <p className="text-[10px] font-bold pt-0.5">REKAP SHIFT KASIR (Z-REPORT)</p>
                 </div>
                 <div className="space-y-0.5 text-[11px] border-b border-dashed border-[#9C9678] pb-2">
                   <div className="flex justify-between"><span>Kasir:</span><span>{activeShift.cashierName}</span></div>
@@ -662,10 +737,11 @@ export function ShiftHistoryView({
                 <div className="space-y-0.5 text-[11px] border-b border-dashed border-[#9C9678] pb-2">
                   <div className="flex justify-between"><span>Modal Awal:</span><span>{formatIDR(activeShift.openingCash)}</span></div>
                   <div className="flex justify-between"><span>Tunai:</span><span>{formatIDR(activeShiftStats.cashSales)}</span></div>
-                  <div className="flex justify-between"><span>QRIS/Kartu:</span><span>{formatIDR(activeShiftStats.nonCashSales)}</span></div>
+                  <div className="flex justify-between"><span>QRIS:</span><span>{formatIDR(activeShiftStats.qrisSales)}</span></div>
+                  <div className="flex justify-between"><span>Kartu:</span><span>{formatIDR(activeShiftStats.cardSales)}</span></div>
                   <div className="flex justify-between font-bold pt-1">
                     <span>Total Omset:</span>
-                    <span>{formatIDR(activeShiftStats.cashSales + activeShiftStats.nonCashSales)}</span>
+                    <span>{formatIDR(activeShiftStats.cashSales + activeShiftStats.qrisSales + activeShiftStats.cardSales)}</span>
                   </div>
                 </div>
                 <div className="flex justify-between font-bold text-xs">
@@ -689,6 +765,119 @@ export function ShiftHistoryView({
               >
                 <Printer className="w-4 h-4" />
                 Cetak Rekap
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Daily Sales Report Print Modal (Auto-opened after Tutup Kasir) */}
+      {dailyReportData && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3D190B]/60 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-3xl bg-white border border-[#E5DBBF] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between px-5 py-4 bg-[#601923] text-white">
+              <div>
+                <h3 className="text-sm font-extrabold">Rekap Kasir &amp; Daily Sales Report</h3>
+                <p className="text-[11px] text-[#EFEBDA]/80">
+                  Laporan Penjualan Harian · {dailyReportData.date}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDailyReportData(null)}
+                className="p-1.5 rounded-xl text-[#EFEBDA] hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto bg-[#EFEBDA] p-5 flex justify-center">
+              <div
+                id="thermal-receipt-print"
+                className="w-[290px] bg-white text-[#1E140E] font-mono text-xs p-5 shadow-md border border-[#E5DBBF] rounded-xl space-y-2.5"
+              >
+                <div className="text-center border-b-2 border-dashed border-[#3D190B] pb-2 space-y-0.5">
+                  <p className="font-bold text-sm uppercase">{SHOP_CONFIG.name}</p>
+                  <p className="text-[9px] text-[#5E4A3E] leading-tight">{SHOP_CONFIG.address}</p>
+                  <p className="text-[10px] font-bold pt-0.5">DAILY SALES REPORT</p>
+                  <p className="text-[10px] text-[#6B5344]">Tanggal: {dailyReportData.date}</p>
+                  <p className="text-[10px] text-[#6B5344]">Kasir: {dailyReportData.cashierName}</p>
+                </div>
+
+                <div className="space-y-1 text-[11px] border-b border-dashed border-[#9C9678] pb-2">
+                  <div className="flex justify-between"><span>Order Sukses:</span><span>{dailySummary.count}</span></div>
+                  <div className="flex justify-between"><span>Void / Refund:</span><span>{dailySummary.refundCount}</span></div>
+                  <div className="flex justify-between"><span>Tunai:</span><span>{formatIDR(dailySummary.tunai)}</span></div>
+                  <div className="flex justify-between"><span>QRIS:</span><span>{formatIDR(dailySummary.qris)}</span></div>
+                  <div className="flex justify-between"><span>Kartu:</span><span>{formatIDR(dailySummary.kartu)}</span></div>
+                  <div className="flex justify-between"><span>Total Diskon:</span><span>{formatIDR(dailySummary.totalDiscount)}</span></div>
+                  <div className="flex justify-between font-bold text-xs pt-1 border-t border-dotted border-[#E5DBBF]">
+                    <span>TOTAL OMSET:</span>
+                    <span>{formatIDR(dailySummary.total)}</span>
+                  </div>
+                </div>
+
+                {dailyReportData.actualCash !== undefined && dailyReportData.expectedCash !== undefined && (
+                  <div className="space-y-1 text-[11px] border-b border-dashed border-[#9C9678] pb-2">
+                    <div className="flex justify-between"><span>Modal Awal:</span><span>{formatIDR(dailyReportData.openingCash ?? 0)}</span></div>
+                    <div className="flex justify-between"><span>Ekspektasi Laci:</span><span>{formatIDR(dailyReportData.expectedCash)}</span></div>
+                    <div className="flex justify-between"><span>Kas Fisik:</span><span>{formatIDR(dailyReportData.actualCash)}</span></div>
+                    <div className="flex justify-between font-bold">
+                      <span>Selisih Laci:</span>
+                      <span>{formatIDR(dailyReportData.variance ?? 0)}</span>
+                    </div>
+                  </div>
+                )}
+
+                {dailySummary.topItems.length > 0 && (
+                  <div className="space-y-1 text-[11px]">
+                    <p className="font-bold text-[10px] uppercase">Item Terjual:</p>
+                    {dailySummary.topItems.map((it) => (
+                      <div key={it.name} className="flex justify-between gap-2">
+                        <span className="truncate">{it.qty}x {it.name}</span>
+                        <span className="shrink-0">{formatIDR(it.total)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="p-4 bg-white border-t border-[#E5DBBF] flex gap-2">
+              <button
+                type="button"
+                onClick={() => setDailyReportData(null)}
+                className="px-4 py-2.5 rounded-xl border border-[#E5DBBF] text-xs font-bold text-[#6B5344] cursor-pointer"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const cfg = loadPrinterSettings();
+                  if (cfg.printMode === 'bluetooth' && getConnectedBluetoothPrinterName()) {
+                    await printDailySalesEscPos(
+                      {
+                        ...dailyReportData,
+                        txCount: dailySummary.count,
+                        refundCount: dailySummary.refundCount,
+                        tunai: dailySummary.tunai,
+                        qris: dailySummary.qris,
+                        kartu: dailySummary.kartu,
+                        totalDiscount: dailySummary.totalDiscount,
+                        totalSales: dailySummary.total,
+                        topItems: dailySummary.topItems,
+                      },
+                      cfg.paperSize
+                    );
+                  } else {
+                    window.print();
+                  }
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[#601923] hover:bg-[#3D190B] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                Cetak Daily Sales Report
               </button>
             </div>
           </div>
