@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { createSeedDatabase } from './seed-data';
+import { createSeedDatabase, createSeedRawMaterials } from './seed-data';
 import {
   Expense,
   OpenBill,
@@ -455,7 +455,17 @@ export async function fetchSupabaseState(): Promise<PosDatabaseState> {
       sb.from('material_logs').select('*').order('created_at', { ascending: false }).limit(200),
     ]);
     if (!matRes.error && matRes.data) {
-      rawMaterials = matRes.data.map(mapRawMaterialRow);
+      if (matRes.data.length === 0) {
+        const seedMats = createSeedRawMaterials();
+        const { error: seedMatErr } = await sb
+          .from('raw_materials')
+          .upsert(seedMats.map(toRawMaterialRow), { onConflict: 'id', ignoreDuplicates: true });
+        if (!seedMatErr) {
+          rawMaterials = seedMats;
+        }
+      } else {
+        rawMaterials = matRes.data.map(mapRawMaterialRow);
+      }
     }
     if (!mlogRes.error && mlogRes.data) {
       materialLogs = mlogRes.data.map(mapMaterialLogRow);

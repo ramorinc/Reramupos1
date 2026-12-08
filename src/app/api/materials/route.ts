@@ -72,6 +72,87 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ state: sanitizeStateForClient(state, auth.session.role) });
     }
 
+    if (action === 'log_menu_usage') {
+      const productId = String(body.productId || '').trim();
+      const qty = Math.max(1, Number(body.quantity) || 1);
+      const type: MaterialLogType =
+        body.type === 'KALIBRASI' ? 'KALIBRASI' : 'KONSUM_BARISTA';
+
+      const state = useSupabase ? await fetchSupabaseState() : getDbState();
+      const product = state.products.find((p) => p.id === productId);
+      if (!product) {
+        return NextResponse.json({ error: 'Menu tidak ditemukan.' }, { status: 404 });
+      }
+
+      const materials = state.rawMaterials ?? [];
+      const linked = (product.recipe ?? []).filter(
+        (ing) => ing.materialId && ing.usageQty && ing.usageQty > 0
+      );
+      if (linked.length === 0) {
+        return NextResponse.json(
+          { error: `Resep "${product.name}" belum terhubung ke bahan baku di Menu & HPP.` },
+          { status: 400 }
+        );
+      }
+
+      const updatedMap = new Map<string, RawMaterial>();
+      const newLogs: MaterialLog[] = [];
+      const cashierName = String(body.cashierName || auth.session.displayName);
+      const userNotes = body.notes ? String(body.notes).trim() : '';
+
+      for (let i = 0; i < linked.length; i++) {
+        const ing = linked[i];
+        const baseMat = updatedMap.get(ing.materialId!) ?? materials.find((m) => m.id === ing.materialId);
+        if (!baseMat) continue;
+        const deduct = Number(((ing.usageQty ?? 0) * qty).toFixed(2));
+        const nextMat: RawMaterial = {
+          ...baseMat,
+          stock: Math.max(0, Number((baseMat.stock - deduct).toFixed(2))),
+          updatedAt: nowIso,
+        };
+        updatedMap.set(baseMat.id, nextMat);
+
+        newLogs.push({
+          id: `mlog-${Date.now()}-${i}`,
+          materialId: baseMat.id,
+          materialName: baseMat.name,
+          unit: baseMat.unit,
+          type,
+          amount: deduct,
+          doseGram: body.doseGram !== undefined ? Number(body.doseGram) || undefined : undefined,
+          yieldOutput: body.yieldOutput !== undefined ? Number(body.yieldOutput) || undefined : undefined,
+          brewSeconds: body.brewSeconds !== undefined ? Number(body.brewSeconds) || undefined : undefined,
+          cashierName,
+          notes: `${qty}x ${product.name}${userNotes ? ` · ${userNotes}` : ''}`,
+          createdAt: nowIso,
+        });
+      }
+
+      if (useSupabase) {
+        const sb = getSupabaseAdmin();
+        for (const m of updatedMap.values()) {
+          const { error: upErr } = await sb
+            .from('raw_materials')
+            .update(toRawMaterialRow(m))
+            .eq('id', m.id);
+          if (upErr) throw upErr;
+        }
+        if (newLogs.length > 0) {
+          const { error: logErr } = await sb
+            .from('material_logs')
+            .insert(newLogs.map(toMaterialLogRow));
+          if (logErr) throw logErr;
+        }
+        const nextState = await fetchSupabaseState();
+        return NextResponse.json({ state: sanitizeStateForClient(nextState, auth.session.role) });
+      }
+
+      state.rawMaterials = materials.map((m) => updatedMap.get(m.id) ?? m);
+      state.materialLogs = [...newLogs, ...(state.materialLogs ?? [])];
+      persistDb(state);
+      return NextResponse.json({ state: sanitizeStateForClient(state, auth.session.role) });
+    }
+
     if (action === 'log_usage') {
       const materialId = String(body.materialId || '').trim();
       const type: MaterialLogType =

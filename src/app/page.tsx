@@ -581,6 +581,27 @@ export default function CoffeePosApp() {
     showToast('success', 'Stok bahan baku berhasil diperbarui.');
   };
 
+  const handleLogMenuUsage = async (payload: {
+    productId: string;
+    quantity: number;
+    type: 'KALIBRASI' | 'KONSUM_BARISTA';
+    cashierName: string;
+    notes?: string;
+  }) => {
+    const res = await fetch('/api/materials', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'log_menu_usage', ...payload }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast('error', data.error || 'Gagal mencatat pemakaian menu.');
+      throw new Error(data.error);
+    }
+    setDbState(data.state);
+    showToast('success', 'Stok bahan baku dipotong sesuai resep menu.');
+  };
+
   if (!authChecked) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#EFEBDA] text-[#601923] gap-3">
@@ -811,6 +832,7 @@ export default function CoffeePosApp() {
 
         {activeTab === 'inventory' && (
           <InventoryView
+            products={dbState.products}
             rawMaterials={dbState.rawMaterials ?? []}
             materialLogs={dbState.materialLogs ?? []}
             isOwner={isOwner}
@@ -818,6 +840,7 @@ export default function CoffeePosApp() {
             onSaveMaterial={handleSaveMaterial}
             onDeleteMaterial={handleDeleteMaterial}
             onLogUsage={handleLogMaterialUsage}
+            onLogMenuUsage={handleLogMenuUsage}
           />
         )}
 

@@ -13,9 +13,16 @@ import {
   X,
 } from 'lucide-react';
 import { formatDateTimeID, toLocalDateKey } from '@/lib/format';
-import { MaterialLog, MaterialLogType, MaterialUnit, RawMaterial } from '@/lib/types';
+import {
+  MaterialLog,
+  MaterialLogType,
+  MaterialUnit,
+  Product,
+  RawMaterial,
+} from '@/lib/types';
 
 interface InventoryViewProps {
+  products: Product[];
   rawMaterials: RawMaterial[];
   materialLogs: MaterialLog[];
   isOwner: boolean;
@@ -39,9 +46,17 @@ interface InventoryViewProps {
     cashierName: string;
     notes?: string;
   }) => Promise<void>;
+  onLogMenuUsage: (payload: {
+    productId: string;
+    quantity: number;
+    type: 'KALIBRASI' | 'KONSUM_BARISTA';
+    cashierName: string;
+    notes?: string;
+  }) => Promise<void>;
 }
 
 export function InventoryView({
+  products,
   rawMaterials,
   materialLogs,
   isOwner,
@@ -49,8 +64,21 @@ export function InventoryView({
   onSaveMaterial,
   onDeleteMaterial,
   onLogUsage,
+  onLogMenuUsage,
 }: InventoryViewProps) {
   const [logType, setLogType] = useState<MaterialLogType>('KALIBRASI');
+  const [usageMode, setUsageMode] = useState<'menu' | 'material'>('menu');
+
+  const drinkMenus = useMemo(
+    () => products.filter((p) => p.category === 'Coffee' || p.category === 'Non-Coffee'),
+    [products]
+  );
+
+  const [selectedProductId, setSelectedProductId] = useState<string>(
+    drinkMenus[0]?.id ?? products[0]?.id ?? ''
+  );
+  const [menuQty, setMenuQty] = useState('1');
+
   const [selectedMaterialId, setSelectedMaterialId] = useState<string>(
     rawMaterials[0]?.id ?? ''
   );
@@ -78,18 +106,25 @@ export function InventoryView({
 
   const activeMaterial =
     rawMaterials.find((m) => m.id === selectedMaterialId) ?? rawMaterials[0] ?? null;
+  const activeDrink =
+    drinkMenus.find((p) => p.id === selectedProductId) ?? drinkMenus[0] ?? null;
 
   const doseNum = Math.max(0, Number(doseGram) || 0);
   const yieldNum = Math.max(0, Number(yieldOutput) || 0);
   const shotsNum = Math.max(1, Number(shotCount) || 1);
   const ratioText = doseNum > 0 ? `1 : ${(yieldNum / doseNum).toFixed(1)}` : '-';
   const totalCalibrationAmount = doseNum * shotsNum;
+  const menuQtyNum = Math.max(1, Number(menuQty) || 1);
 
   const todayKey = toLocalDateKey(new Date());
   const todayLogs = useMemo(
     () => materialLogs.filter((l) => toLocalDateKey(l.createdAt) === todayKey),
     [materialLogs, todayKey]
   );
+
+  const canUseMenuMode =
+    (logType === 'KONSUM_BARISTA' || logType === 'KALIBRASI') && drinkMenus.length > 0;
+  const effectiveMenuMode = canUseMenuMode && usageMode === 'menu';
 
   const openAddMaterial = (mat?: RawMaterial) => {
     if (mat) {
@@ -130,9 +165,21 @@ export function InventoryView({
 
   const handleLogSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeMaterial) return;
     setSubmitting(true);
     try {
+      if (effectiveMenuMode && activeDrink) {
+        await onLogMenuUsage({
+          productId: activeDrink.id,
+          quantity: menuQtyNum,
+          type: logType === 'KALIBRASI' ? 'KALIBRASI' : 'KONSUM_BARISTA',
+          cashierName: baristaName.trim() || defaultCashierName,
+          notes: notes.trim() || undefined,
+        });
+        setNotes('');
+        return;
+      }
+
+      if (!activeMaterial) return;
       const amount =
         logType === 'KALIBRASI' ? totalCalibrationAmount : Math.max(0, Number(amountInput) || 0);
 
@@ -169,7 +216,7 @@ export function InventoryView({
                 Stok Bahan Baku &amp; Rasio Seduh
               </h2>
               <p className="text-xs text-[#6B5344]">
-                Otomatis terpotong saat transaksi, kalibrasi espresso, maupun konsumsi barista.
+                Otomatis terpotong saat transaksi, kalibrasi, maupun konsumsi barista.
               </p>
             </div>
           </div>
@@ -290,105 +337,196 @@ export function InventoryView({
             ))}
           </div>
 
-          <form onSubmit={handleLogSubmit} className="space-y-3">
-            <div>
-              <label className="block text-xs font-bold text-[#6B5344] mb-1">Bahan Baku</label>
-              <select
-                value={activeMaterial?.id ?? ''}
-                onChange={(e) => setSelectedMaterialId(e.target.value)}
-                className="w-full rounded-xl border border-[#E5DBBF] bg-[#EFEBDA] px-3 py-2 text-xs font-bold text-[#3D190B]"
+          {canUseMenuMode && (
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#EFEBDA] border border-[#E5DBBF]">
+              <button
+                type="button"
+                onClick={() => setUsageMode('menu')}
+                className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  usageMode === 'menu'
+                    ? 'bg-[#601923] text-white shadow-xs'
+                    : 'text-[#6B5344]'
+                }`}
               >
-                {rawMaterials.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} (Sisa: {m.stock} {m.unit})
-                  </option>
-                ))}
-              </select>
+                Pilih Menu Minuman
+              </button>
+              <button
+                type="button"
+                onClick={() => setUsageMode('material')}
+                className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  usageMode === 'material'
+                    ? 'bg-[#601923] text-white shadow-xs'
+                    : 'text-[#6B5344]'
+                }`}
+              >
+                {logType === 'KALIBRASI' ? 'Dial-In Espresso' : 'Bahan Satuan'}
+              </button>
             </div>
+          )}
 
-            {logType === 'KALIBRASI' ? (
-              <div className="rounded-2xl bg-[#F7F4E9] border border-[#E5DBBF] p-3.5 space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-[#601923] flex items-center gap-1.5">
-                    <Coffee className="w-3.5 h-3.5" />
-                    Parameter Dial-In Espresso
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#601923] text-white text-[10px] font-bold">
-                    Rasio {ratioText}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#6B5344] mb-1">
-                      Dose Beans (gram)
+          <form onSubmit={handleLogSubmit} className="space-y-3">
+            {effectiveMenuMode && activeDrink ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-12 gap-2">
+                  <div className="col-span-8">
+                    <label className="block text-xs font-bold text-[#6B5344] mb-1">
+                      Menu Minuman
                     </label>
-                    <input
-                      type="number"
-                      min={1}
-                      step="0.5"
-                      value={doseGram}
-                      onChange={(e) => setDoseGram(e.target.value)}
-                      className="w-full rounded-xl border border-[#E5DBBF] bg-white px-3 py-1.5 text-xs font-mono font-bold"
-                    />
+                    <select
+                      value={activeDrink.id}
+                      onChange={(e) => setSelectedProductId(e.target.value)}
+                      className="w-full rounded-xl border border-[#E5DBBF] bg-[#EFEBDA] px-3 py-2 text-xs font-bold text-[#3D190B]"
+                    >
+                      {drinkMenus.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#6B5344] mb-1">
-                      Yield Hasil (ml / g)
+                  <div className="col-span-4">
+                    <label className="block text-xs font-bold text-[#6B5344] mb-1">
+                      Jumlah Cup
                     </label>
                     <input
                       type="number"
                       min={1}
-                      step="1"
-                      value={yieldOutput}
-                      onChange={(e) => setYieldOutput(e.target.value)}
-                      className="w-full rounded-xl border border-[#E5DBBF] bg-white px-3 py-1.5 text-xs font-mono font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#6B5344] mb-1">
-                      Jumlah Shot Uji
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={shotCount}
-                      onChange={(e) => setShotCount(e.target.value)}
-                      className="w-full rounded-xl border border-[#E5DBBF] bg-white px-3 py-1.5 text-xs font-mono font-bold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#6B5344] mb-1">
-                      Waktu (detik)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={brewSeconds}
-                      onChange={(e) => setBrewSeconds(e.target.value)}
-                      className="w-full rounded-xl border border-[#E5DBBF] bg-white px-3 py-1.5 text-xs font-mono font-bold"
+                      value={menuQty}
+                      onChange={(e) => setMenuQty(e.target.value)}
+                      className="w-full rounded-xl border border-[#E5DBBF] bg-[#EFEBDA] px-3 py-2 text-xs font-mono font-bold"
                     />
                   </div>
                 </div>
 
-                <p className="text-[11px] font-bold text-[#601923]">
-                  Total potong stok: {totalCalibrationAmount} {activeMaterial?.unit ?? 'gram'}
-                </p>
+                <div className="rounded-2xl bg-[#F7F4E9] border border-[#E5DBBF] p-3 space-y-1.5">
+                  <p className="text-[11px] font-bold text-[#601923]">
+                    Bahan yang Otomatis Terpotong ({menuQtyNum}x {activeDrink.name}):
+                  </p>
+                  {activeDrink.recipe.filter((r) => r.materialId && r.usageQty).length > 0 ? (
+                    <ul className="space-y-1 text-[11px] text-[#3D190B]">
+                      {activeDrink.recipe
+                        .filter((r) => r.materialId && r.usageQty)
+                        .map((r) => {
+                          const mat = rawMaterials.find((m) => m.id === r.materialId);
+                          return (
+                            <li key={r.id} className="flex justify-between">
+                              <span>{mat?.name ?? r.name}</span>
+                              <span className="font-mono font-bold text-rose-700">
+                                -{(r.usageQty ?? 0) * menuQtyNum} {mat?.unit ?? ''}
+                              </span>
+                            </li>
+                          );
+                        })}
+                    </ul>
+                  ) : (
+                    <p className="text-[11px] text-amber-700">
+                      Resep menu ini belum dihubungkan ke bahan baku di tab Menu &amp; HPP.
+                    </p>
+                  )}
+                </div>
               </div>
             ) : (
-              <div>
-                <label className="block text-xs font-bold text-[#6B5344] mb-1">
-                  Jumlah ({activeMaterial?.unit ?? 'gram'})
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={amountInput}
-                  onChange={(e) => setAmountInput(e.target.value)}
-                  className="w-full rounded-xl border border-[#E5DBBF] bg-[#EFEBDA] px-3 py-2 text-sm font-mono font-bold"
-                />
-              </div>
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-[#6B5344] mb-1">Bahan Baku</label>
+                  <select
+                    value={activeMaterial?.id ?? ''}
+                    onChange={(e) => setSelectedMaterialId(e.target.value)}
+                    className="w-full rounded-xl border border-[#E5DBBF] bg-[#EFEBDA] px-3 py-2 text-xs font-bold text-[#3D190B]"
+                  >
+                    {rawMaterials.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} (Sisa: {m.stock} {m.unit})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {logType === 'KALIBRASI' ? (
+                  <div className="rounded-2xl bg-[#F7F4E9] border border-[#E5DBBF] p-3.5 space-y-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#601923] flex items-center gap-1.5">
+                        <Coffee className="w-3.5 h-3.5" />
+                        Parameter Dial-In Espresso
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#601923] text-white text-[10px] font-bold">
+                        Rasio {ratioText}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#6B5344] mb-1">
+                          Dose Beans (gram)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          step="0.5"
+                          value={doseGram}
+                          onChange={(e) => setDoseGram(e.target.value)}
+                          className="w-full rounded-xl border border-[#E5DBBF] bg-white px-3 py-1.5 text-xs font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#6B5344] mb-1">
+                          Yield Hasil (ml / g)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          step="1"
+                          value={yieldOutput}
+                          onChange={(e) => setYieldOutput(e.target.value)}
+                          className="w-full rounded-xl border border-[#E5DBBF] bg-white px-3 py-1.5 text-xs font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#6B5344] mb-1">
+                          Jumlah Shot Uji
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={shotCount}
+                          onChange={(e) => setShotCount(e.target.value)}
+                          className="w-full rounded-xl border border-[#E5DBBF] bg-white px-3 py-1.5 text-xs font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#6B5344] mb-1">
+                          Waktu (detik)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={brewSeconds}
+                          onChange={(e) => setBrewSeconds(e.target.value)}
+                          className="w-full rounded-xl border border-[#E5DBBF] bg-white px-3 py-1.5 text-xs font-mono font-bold"
+                        />
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] font-bold text-[#601923]">
+                      Total potong stok: {totalCalibrationAmount} {activeMaterial?.unit ?? 'gram'}
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-bold text-[#6B5344] mb-1">
+                      Jumlah ({activeMaterial?.unit ?? 'gram'})
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      required
+                      value={amountInput}
+                      onChange={(e) => setAmountInput(e.target.value)}
+                      className="w-full rounded-xl border border-[#E5DBBF] bg-[#EFEBDA] px-3 py-2 text-sm font-mono font-bold"
+                    />
+                  </div>
+                )}
+              </>
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -416,10 +554,10 @@ export function InventoryView({
 
             <button
               type="submit"
-              disabled={submitting || !activeMaterial}
+              disabled={submitting || (!effectiveMenuMode && !activeMaterial)}
               className="w-full py-3 rounded-xl bg-[#601923] hover:bg-[#3D190B] disabled:bg-[#B8B193] text-white text-xs font-bold transition cursor-pointer"
             >
-              {submitting ? 'Menyimpan...' : 'Simpan & Update Stok Bahan'}
+              {submitting ? 'Menyimpan...' : 'Simpan & Potong Stok Bahan'}
             </button>
           </form>
         </div>

@@ -96,15 +96,24 @@ export async function POST(req: NextRequest) {
           product.isAvailable = false;
         }
         updatedProducts.push(product);
+      }
+    }
 
-        for (const ing of product.recipe ?? []) {
-          if (ing.materialId && ing.usageQty && ing.usageQty > 0) {
-            materialDeductMap.set(
-              ing.materialId,
-              (materialDeductMap.get(ing.materialId) ?? 0) + ing.usageQty * neededQty
-            );
-          }
+    // Deduct raw materials per cart item (respecting Oat Milk / Tanpa Susu / Large modifiers)
+    for (const item of txItems) {
+      const product = state.products.find((p) => p.id === item.productId);
+      if (!product) continue;
+      const sizeMultiplier = item.modifiers?.size === 'Large' ? 1.25 : 1;
+
+      for (const ing of product.recipe ?? []) {
+        if (!ing.materialId || !ing.usageQty || ing.usageQty <= 0) continue;
+        let targetMatId = ing.materialId;
+        if (targetMatId === 'mat-milk') {
+          if (item.modifiers?.milk === 'Tanpa Susu') continue;
+          if (item.modifiers?.milk === 'Oat Milk') targetMatId = 'mat-oat';
         }
+        const amt = Number((ing.usageQty * sizeMultiplier * item.quantity).toFixed(2));
+        materialDeductMap.set(targetMatId, (materialDeductMap.get(targetMatId) ?? 0) + amt);
       }
     }
 
