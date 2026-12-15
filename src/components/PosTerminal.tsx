@@ -7,22 +7,16 @@ import {
   Trash2,
   Plus,
   Minus,
-  Tag,
-  Utensils,
-  Package,
   AlertTriangle,
   Receipt,
   Sparkles,
-  Check,
   ClipboardList,
-  BookmarkPlus,
   Split,
   X,
   Clock,
-  User,
   ChefHat,
 } from 'lucide-react';
-import { SHOP_CONFIG, TABLE_NUMBERS, VOUCHERS } from '@/lib/config';
+import { SHOP_CONFIG, TABLE_NUMBERS } from '@/lib/config';
 import { formatIDR, formatTimeID } from '@/lib/format';
 import {
   CartItem,
@@ -94,9 +88,7 @@ export function PosTerminal({
   const [customerName, setCustomerName] = useState<string>('');
   const [activeBillId, setActiveBillId] = useState<string | null>(null);
 
-  const [voucherCode, setVoucherCode] = useState<string>('');
   const [manualDiscount, setManualDiscount] = useState<string>('');
-  const [voucherError, setVoucherError] = useState<string>('');
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -142,34 +134,14 @@ export function PosTerminal({
     [cart]
   );
 
-  const discountAmount = useMemo(() => {
-    if (subtotal <= 0) return 0;
-    if (voucherCode) {
-      const found = VOUCHERS.find((v) => v.code === voucherCode);
-      if (found) {
-        if (found.minSubtotal && subtotal < found.minSubtotal) return 0;
-        if (found.type === 'percent') {
-          return Math.round((subtotal * found.value) / 100);
-        }
-        return Math.min(subtotal, found.value);
-      }
-    }
-    const pct = Math.min(100, Math.max(0, Number(manualDiscount) || 0));
-    return Math.round((subtotal * pct) / 100);
-  }, [subtotal, voucherCode, manualDiscount]);
 
-  const discountedBase = Math.max(0, subtotal - discountAmount);
-  const taxAmount = Math.round(discountedBase * SHOP_CONFIG.taxRate);
-  const grandTotal = discountedBase + taxAmount;
   const totalCartItems = cart.reduce((s, it) => s + it.quantity, 0);
 
   const resetCartState = () => {
     setCart([]);
     setCustomerName('');
     setActiveBillId(null);
-    setVoucherCode('');
     setManualDiscount('');
-    setVoucherError('');
   };
 
   const handleAddToCart = (item: CartItem) => {
@@ -211,36 +183,28 @@ export function PosTerminal({
     });
   };
 
-  const handleSelectVoucher = (code: string) => {
-    setVoucherError('');
-    if (voucherCode === code) {
-      setVoucherCode('');
-      return;
-    }
-    const found = VOUCHERS.find((v) => v.code === code);
-    if (found && found.minSubtotal && subtotal < found.minSubtotal) {
-      setVoucherError(`Minimal belanja ${formatIDR(found.minSubtotal)} untuk kode ${code}`);
-      return;
-    }
-    setManualDiscount('');
-    setVoucherCode(code);
-  };
-
-  const handleSaveBillClick = async () => {
-    if (cart.length === 0) return;
+  const handleSaveBillFromPayment = async (billDetails: {
+    orderType: OrderType;
+    tableNumber: string;
+    customerName: string;
+    discountCode: string;
+    discountAmount: number;
+  }) => {
+    if (cart.length === 0 || savingBill) return;
     setSavingBill(true);
     try {
       await onSaveOpenBill({
         id: activeBillId ?? undefined,
-        customerName: customerName.trim(),
-        orderType,
-        tableNumber: orderType === 'Dine-in' ? tableNumber : '',
+        customerName: billDetails.customerName,
+        orderType: billDetails.orderType,
+        tableNumber: billDetails.tableNumber,
         items: cart,
-        discountCode: voucherCode || (discountAmount > 0 ? `${Math.min(100, Math.max(0, Number(manualDiscount) || 0))}%` : ''),
-        discountAmount,
+        discountCode: billDetails.discountCode,
+        discountAmount: billDetails.discountAmount,
       });
-      resetCartState();
+      setShowPaymentModal(false);
       setMobileCartOpen(false);
+      resetCartState();
     } finally {
       setSavingBill(false);
     }
@@ -253,11 +217,6 @@ export function PosTerminal({
     setCustomerName(bill.customerName);
     setActiveBillId(bill.id);
     const isPercentCode = Boolean(bill.discountCode && bill.discountCode.endsWith('%'));
-    setVoucherCode(
-      bill.discountCode && bill.discountCode !== 'MANUAL' && !isPercentCode
-        ? bill.discountCode
-        : ''
-    );
     if (isPercentCode) {
       setManualDiscount(bill.discountCode.replace('%', ''));
     } else if (bill.discountCode === 'MANUAL' && bill.discountAmount > 0) {
@@ -267,6 +226,7 @@ export function PosTerminal({
       setManualDiscount('');
     }
     setShowOpenBillsModal(false);
+    setMobileCartOpen(true);
   };
 
   const openSplitModalForBill = (bill: OpenBill) => {
@@ -314,6 +274,11 @@ export function PosTerminal({
   };
 
   const handleCompletePayment = async (paymentPayload: {
+    orderType: OrderType;
+    tableNumber: string;
+    customerName: string;
+    discountCode: string;
+    discountAmount: number;
     paymentMethod: PaymentMethod;
     amountPaid: number;
     paymentRef?: string;
@@ -327,9 +292,10 @@ export function PosTerminal({
         discountAmount: 0,
         openBillId: pendingSplitPayload.bill.id,
         remainingOpenBillItems: pendingSplitPayload.remainingItems,
-        ...paymentPayload,
+        paymentMethod: paymentPayload.paymentMethod,
+        amountPaid: paymentPayload.amountPaid,
+        paymentRef: paymentPayload.paymentRef,
       });
-      // If active cart was holding that same bill, sync or clear it
       if (activeBillId === pendingSplitPayload.bill.id) {
         if (pendingSplitPayload.remainingItems.length > 0) {
           setCart(pendingSplitPayload.remainingItems);
@@ -345,12 +311,14 @@ export function PosTerminal({
 
     const tx = await onCheckoutSuccess({
       items: cart,
-      orderType,
-      tableNumber: orderType === 'Dine-in' ? tableNumber : '',
-      discountCode: voucherCode || (discountAmount > 0 ? `${Math.min(100, Math.max(0, Number(manualDiscount) || 0))}%` : ''),
-      discountAmount,
+      orderType: paymentPayload.orderType,
+      tableNumber: paymentPayload.tableNumber,
+      discountCode: paymentPayload.discountCode,
+      discountAmount: paymentPayload.discountAmount,
       openBillId: activeBillId ?? undefined,
-      ...paymentPayload,
+      paymentMethod: paymentPayload.paymentMethod,
+      amountPaid: paymentPayload.amountPaid,
+      paymentRef: paymentPayload.paymentRef,
     });
     setShowPaymentModal(false);
     setMobileCartOpen(false);
@@ -361,16 +329,16 @@ export function PosTerminal({
   const cartPanel = (
     <div className="flex flex-col h-full bg-white rounded-2xl border border-[#E5DBBF] shadow-sm overflow-hidden">
       {/* Cart Header */}
-      <div className="px-5 py-4 bg-[#EFEBDA] border-b border-[#E5DBBF] space-y-3">
+      <div className="px-4 py-3 bg-[#EFEBDA] border-b border-[#E5DBBF] space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-xl bg-[#601923] text-white flex items-center justify-center shrink-0">
               <ShoppingBag className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#3D190B]">Pesanan Aktif</h2>
+              <h2 className="text-sm font-bold text-[#3D190B]">Keranjang Pesanan</h2>
               <p className="text-[11px] text-[#6B5344]">
-                {totalCartItems} item di keranjang
+                {totalCartItems} item dipilih
               </p>
             </div>
           </div>
@@ -378,7 +346,10 @@ export function PosTerminal({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setShowOpenBillsModal(true)}
+              onClick={() => {
+                setMobileCartOpen(false);
+                setShowOpenBillsModal(true);
+              }}
               className="px-2.5 py-1.5 rounded-xl bg-white border border-[#E5DBBF] hover:border-[#89895D] text-xs font-bold text-[#601923] flex items-center gap-1.5 shadow-2xs transition cursor-pointer"
             >
               <ClipboardList className="w-3.5 h-3.5 text-[#89895D]" />
@@ -396,6 +367,14 @@ export function PosTerminal({
                 Reset
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setMobileCartOpen(false)}
+              className="p-1.5 rounded-xl text-[#6B5344] hover:bg-[#E5DBBF]/70 cursor-pointer"
+              aria-label="Tutup Keranjang"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
         </div>
 
@@ -422,87 +401,25 @@ export function PosTerminal({
             </button>
           </div>
         )}
-
-        {/* Order Type & Table */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setOrderType('Dine-in')}
-            className={`flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
-              orderType === 'Dine-in'
-                ? 'bg-[#601923] text-white border-[#601923]'
-                : 'bg-white text-[#543A2C] border-[#E5DBBF] hover:border-[#89895D]'
-            }`}
-          >
-            <Utensils className="w-3.5 h-3.5" />
-            Dine-in
-          </button>
-          <button
-            type="button"
-            onClick={() => setOrderType('Takeaway')}
-            className={`flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
-              orderType === 'Takeaway'
-                ? 'bg-[#601923] text-white border-[#601923]'
-                : 'bg-white text-[#543A2C] border-[#E5DBBF] hover:border-[#89895D]'
-            }`}
-          >
-            <Package className="w-3.5 h-3.5" />
-            Takeaway
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          {orderType === 'Dine-in' && (
-            <select
-              value={tableNumber}
-              onChange={(e) => setTableNumber(e.target.value)}
-              className="rounded-xl border border-[#E5DBBF] bg-white px-2.5 py-1 text-[11px] font-bold text-[#3D190B] focus:outline-none focus:ring-2 focus:ring-[#89895D]/30"
-            >
-              {TABLE_NUMBERS.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          )}
-          <div className={`relative ${orderType === 'Takeaway' ? 'col-span-2' : ''}`}>
-            <User className="w-3.5 h-3.5 text-[#89895D] absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="Nama tamu (opsional)"
-              className="w-full pl-7 pr-2 py-1 rounded-xl border border-[#E5DBBF] bg-white text-[11px] text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#89895D]/30"
-            />
-          </div>
-        </div>
       </div>
 
-      {/* Cart Items */}
-      <div className="flex-1 overflow-y-auto px-3.5 py-2.5 space-y-2 min-h-[100px]">
+      {/* Spacious Cart Items */}
+      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5 min-h-[200px]">
         {cart.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center py-8 px-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#EFEBDA] border border-[#E5DBBF] flex items-center justify-center text-[#89895D] mb-3">
-              <Sparkles className="w-6 h-6" />
+          <div className="h-full flex flex-col items-center justify-center text-center py-10 px-4">
+            <div className="w-14 h-14 rounded-2xl bg-[#EFEBDA] border border-[#E5DBBF] flex items-center justify-center text-[#89895D] mb-3">
+              <Sparkles className="w-7 h-7" />
             </div>
             <p className="text-sm font-bold text-[#3D190B]">Keranjang masih kosong</p>
-            <p className="text-xs text-[#6B5344] mt-1">
-              Klik menu di sebelah kiri untuk membuat pesanan baru, atau buka{' '}
-              <button
-                type="button"
-                onClick={() => setShowOpenBillsModal(true)}
-                className="font-bold text-[#89895D] underline cursor-pointer"
-              >
-                Open Bill ({openBills.length})
-              </button>
-              .
+            <p className="text-xs text-[#6B5344] mt-1 max-w-xs">
+              Pilih menu minuman terlebih dahulu, lalu atur Dine-in/Takeaway, Diskon, atau Open Bill saat pembayaran.
             </p>
           </div>
         ) : (
           cart.map((item) => (
             <div
               key={item.cartId}
-              className="rounded-xl border border-[#E5DBBF] bg-[#EFEBDA]/60 p-2 space-y-1.5"
+              className="rounded-xl border border-[#E5DBBF] bg-[#EFEBDA]/60 p-3 space-y-2"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -516,19 +433,19 @@ export function PosTerminal({
                 <button
                   type="button"
                   onClick={() => updateCartQty(item.cartId, -item.quantity)}
-                  className="text-[#89895D] hover:text-rose-600 p-1 rounded-lg transition"
+                  className="text-[#89895D] hover:text-rose-600 p-1 rounded-lg transition cursor-pointer"
                   title="Hapus item"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-4 h-4" />
                 </button>
               </div>
 
               <div className="flex items-center justify-between pt-1">
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => updateCartQty(item.cartId, -1)}
-                    className="w-7 h-7 rounded-lg bg-white border border-[#E5DBBF] flex items-center justify-center text-[#601923] hover:bg-[#E5DBBF]/60"
+                    className="w-7 h-7 rounded-lg bg-white border border-[#E5DBBF] flex items-center justify-center text-[#601923] hover:bg-[#E5DBBF]/60 cursor-pointer"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
@@ -536,7 +453,7 @@ export function PosTerminal({
                   <button
                     type="button"
                     onClick={() => updateCartQty(item.cartId, 1)}
-                    className="w-7 h-7 rounded-lg bg-white border border-[#E5DBBF] flex items-center justify-center text-[#601923] hover:bg-[#E5DBBF]/60"
+                    className="w-7 h-7 rounded-lg bg-white border border-[#E5DBBF] flex items-center justify-center text-[#601923] hover:bg-[#E5DBBF]/60 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -550,155 +467,46 @@ export function PosTerminal({
         )}
       </div>
 
-      {/* Discount & Totals */}
+      {/* Footer: Subtotal + Lanjut ke Pembayaran */}
       <div className="p-4 bg-[#EFEBDA] border-t border-[#E5DBBF] space-y-3">
-        {/* Voucher Quick Pills */}
-        <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#6B5344]">
-              <Tag className="w-3 h-3" />
-              Voucher & Diskon
-            </span>
-            {voucherError && (
-              <span className="text-[10px] font-semibold text-rose-600">{voucherError}</span>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {VOUCHERS.map((v) => {
-              const active = voucherCode === v.code;
-              return (
-                <button
-                  key={v.code}
-                  type="button"
-                  onClick={() => handleSelectVoucher(v.code)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                    active
-                      ? 'bg-[#89895D] text-white border-[#89895D]'
-                      : 'bg-white text-[#543A2C] border-[#E5DBBF] hover:border-[#89895D]'
-                  }`}
-                >
-                  {active && <Check className="w-3 h-3" />}
-                  {v.code}
-                </button>
-              );
-            })}
-            <div className="relative flex items-center">
-              <input
-                type="number"
-                min={0}
-                max={100}
-                placeholder="Diskon %"
-                value={manualDiscount}
-                onChange={(e) => {
-                  setVoucherCode('');
-                  setVoucherError('');
-                  const val = e.target.value;
-                  if (val === '') {
-                    setManualDiscount('');
-                    return;
-                  }
-                  const num = Math.min(100, Math.max(0, Number(val) || 0));
-                  setManualDiscount(String(num));
-                }}
-                className="w-24 rounded-lg border border-[#E5DBBF] bg-white pl-2 pr-6 py-1 text-[11px] font-mono text-[#3D190B] focus:outline-none focus:ring-1 focus:ring-[#89895D]"
-              />
-              <span className="absolute right-2 text-[11px] font-bold text-[#6B5344] pointer-events-none">
-                %
-              </span>
-            </div>
-          </div>
+        <div className="flex justify-between items-center text-sm font-extrabold text-[#3D190B]">
+          <span>Subtotal ({totalCartItems} item)</span>
+          <span className="font-mono text-base text-[#601923]">{formatIDR(subtotal)}</span>
         </div>
 
-        {/* Summary */}
-        <div className="space-y-1 text-xs pt-2 border-t border-[#E5DBBF]">
-          <div className="flex justify-between text-[#6B5344]">
-            <span>Subtotal</span>
-            <span className="font-mono font-semibold">{formatIDR(subtotal)}</span>
-          </div>
-          {discountAmount > 0 && (
-            <div className="flex justify-between text-emerald-700 font-semibold">
-              <span>
-                Diskon{' '}
-                {voucherCode
-                  ? `(${voucherCode})`
-                  : manualDiscount
-                    ? `(${Math.min(100, Math.max(0, Number(manualDiscount) || 0))}%)`
-                    : ''}
-              </span>
-              <span className="font-mono">-{formatIDR(discountAmount)}</span>
-            </div>
-          )}
-          <div className="flex justify-between items-center pt-1.5 border-t border-[#E5DBBF] text-xs lg:text-sm font-extrabold text-[#3D190B]">
-            <span>Grand Total</span>
-            <span className="font-mono text-sm lg:text-base text-[#601923]">{formatIDR(grandTotal)}</span>
-          </div>
-        </div>
-
-        {/* Quick KOT Bar/Kitchen Ticket */}
-        {cart.length > 0 && (
-          <button
-            type="button"
-            onClick={() =>
-              setKotPayload({
-                title: 'Tiket Pesanan Bar & Dapur',
-                orderType,
-                tableNumber: orderType === 'Dine-in' ? tableNumber : '',
-                customerName,
-                items: cart,
-              })
-            }
-            className="w-full py-2 px-3 rounded-xl border border-[#89895D] bg-[#F7F4E9] hover:bg-[#E5DBBF]/60 text-[#3D190B] font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
-          >
-            <ChefHat className="w-3.5 h-3.5 text-[#601923]" />
-            <span>Cetak Tiket Bar / Dapur (KOT)</span>
-          </button>
-        )}
-
-        {/* Action Buttons: Save Open Bill + Pay */}
-        <div className="grid grid-cols-12 gap-2">
-          <button
-            type="button"
-            disabled={cart.length === 0 || savingBill}
-            onClick={handleSaveBillClick}
-            className="col-span-5 py-2.5 lg:py-3 px-2.5 rounded-xl border border-[#601923] bg-white hover:bg-[#EFEBDA] disabled:border-[#D9CFC5] disabled:text-[#89895D] text-[#601923] font-bold text-[11px] lg:text-xs flex items-center justify-center gap-1 transition cursor-pointer"
-          >
-            <BookmarkPlus className="w-4 h-4 shrink-0" />
-            <span>{activeBillId ? 'Update Bill' : 'Simpan Bill'}</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={cart.length === 0 || !activeShift}
-            onClick={() => {
-              setPendingSplitPayload(null);
-              setShowPaymentModal(true);
-            }}
-            className="col-span-7 py-2.5 lg:py-3 px-2.5 rounded-xl bg-[#601923] hover:bg-[#3D190B] disabled:bg-[#B8B193] text-white font-bold text-[11px] lg:text-xs flex items-center justify-center gap-1 shadow-md transition cursor-pointer"
-          >
-            <Receipt className="w-4 h-4 shrink-0" />
-            <span>{!activeShift ? 'Buka Shift Dulu' : `Bayar · ${formatIDR(grandTotal)}`}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          disabled={cart.length === 0}
+          onClick={() => {
+            setPendingSplitPayload(null);
+            setMobileCartOpen(false);
+            setShowPaymentModal(true);
+          }}
+          className="w-full py-3 px-4 rounded-xl bg-[#601923] hover:bg-[#3D190B] disabled:bg-[#B8B193] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition cursor-pointer"
+        >
+          <Receipt className="w-4 h-4 shrink-0" />
+          <span>Lanjut Pembayaran / Open Bill · {formatIDR(subtotal)}</span>
+        </button>
       </div>
     </div>
   );
 
   return (
-    <div className="flex flex-col md:flex-row gap-3.5 lg:gap-5 h-full">
-      {/* Left: Catalog */}
+    <div className="flex flex-col h-full">
+      {/* Full-Width Catalog */}
       <div className="flex-1 flex flex-col min-w-0">
         {!activeShift && (
-          <div className="mb-4 rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-amber-900 text-xs sm:text-sm font-medium">
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+          <div className="mb-3 rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-amber-900 text-xs font-medium">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
-                Shift kasir belum dibuka. Buka shift dengan modal awal laci sebelum menerima transaksi.
+                Shift kasir belum dibuka. Buka shift dengan modal awal laci sebelum menerima pembayaran.
               </span>
             </div>
             <button
               type="button"
               onClick={onNavigateToShift}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition cursor-pointer"
             >
               Buka Shift Sekarang
             </button>
@@ -709,7 +517,7 @@ export function PosTerminal({
         <div className="bg-white/90 backdrop-blur-xs rounded-2xl border border-[#E5DBBF] p-2 sm:p-2.5 mb-2.5 space-y-2 shadow-xs">
           <div className="flex gap-2">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#89895D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#89895D] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
@@ -721,14 +529,14 @@ export function PosTerminal({
             <button
               type="button"
               onClick={() => setShowOpenBillsModal(true)}
-              className="md:hidden px-3.5 py-2 rounded-2xl bg-[#601923] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-xs"
+              className="px-3 py-1.5 rounded-xl bg-[#EFEBDA] border border-[#E5DBBF] hover:border-[#601923] text-[#601923] text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-2xs cursor-pointer"
             >
-              <ClipboardList className="w-4 h-4" />
-              <span>Bill ({openBills.length})</span>
+              <ClipboardList className="w-3.5 h-3.5" />
+              <span>Open Bill ({openBills.length})</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
             {CATEGORIES.filter((cat) => cat === 'Semua' || products.some((p) => p.category === cat)).map((cat) => {
               const active = selectedCategory === cat;
               const count =
@@ -760,8 +568,8 @@ export function PosTerminal({
           </div>
         </div>
 
-        {/* Product Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 lg:gap-2.5 pb-6">
+        {/* Full-Width Product Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 lg:gap-2.5 pb-20">
           {filteredProducts.map((product) => {
             const isOutOfStock = !product.isAvailable || product.stock <= 0;
             const isLowStock = !isOutOfStock && product.stock <= product.minStock;
@@ -789,10 +597,10 @@ export function PosTerminal({
                     name={product.name}
                     className="w-full h-full group-hover:scale-105 transition-transform duration-300"
                   />
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/10 to-transparent" />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-black/10 to-transparent" />
 
                   <span
-                    className={`absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold backdrop-blur-md shadow-xs ${
+                    className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold backdrop-blur-md shadow-xs ${
                       isOutOfStock
                         ? 'bg-rose-600/95 text-white'
                         : isLowStock
@@ -808,7 +616,7 @@ export function PosTerminal({
                   </span>
 
                   {inCartQty > 0 && (
-                    <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#601923] text-white text-xs font-extrabold flex items-center justify-center shadow ring-2 ring-white">
+                    <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#601923] text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white">
                       {inCartQty}
                     </span>
                   )}
@@ -816,7 +624,7 @@ export function PosTerminal({
 
                 <div className="p-2 lg:p-2.5 flex-1 flex flex-col justify-between gap-1">
                   <div>
-                    <span className="inline-block text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-[#89895D]">
+                    <span className="inline-block text-[9px] font-bold uppercase tracking-wider text-[#89895D]">
                       {product.category}
                     </span>
                     <h3 className="text-[11px] sm:text-xs font-bold text-[#3D190B] line-clamp-2 leading-tight mt-0.5">
@@ -824,12 +632,12 @@ export function PosTerminal({
                     </h3>
                   </div>
 
-                  <div className="flex items-center justify-between gap-1 pt-1">
+                  <div className="flex items-center justify-between gap-1 pt-0.5">
                     <span className="text-[11px] sm:text-xs font-mono font-extrabold text-[#601923]">
                       {formatIDR(product.price)}
                     </span>
                     <span className="w-6 h-6 lg:w-7 lg:h-7 rounded-full bg-[#601923] group-hover:bg-[#3D190B] text-[#EFEBDA] flex items-center justify-center shadow-xs transition shrink-0">
-                      <Plus className="w-4 h-4" />
+                      <Plus className="w-3.5 h-3.5" />
                     </span>
                   </div>
                 </div>
@@ -845,17 +653,12 @@ export function PosTerminal({
         </div>
       </div>
 
-      {/* Right: Desktop Cart */}
-      <div className="hidden md:block w-[268px] lg:w-[330px] xl:w-[375px] shrink-0 md:sticky md:top-16 md:h-[calc(100dvh-4.5rem)]">
-        {cartPanel}
-      </div>
-
-      {/* Mobile Floating Cart Button */}
-      <div className="md:hidden fixed bottom-[76px] left-3 right-3 z-30">
+      {/* Floating Cart Button (All Screen Sizes) */}
+      <div className="fixed bottom-[76px] md:bottom-4 left-3 right-3 md:left-auto md:right-5 md:w-[360px] z-30">
         <button
           type="button"
           onClick={() => setMobileCartOpen(true)}
-          className="w-full py-3 px-4 rounded-2xl bg-[#601923]/95 backdrop-blur-md text-white shadow-2xl border border-white/15 flex items-center justify-between font-bold text-xs sm:text-sm active:scale-[0.99] transition"
+          className="w-full py-2.5 px-4 rounded-2xl bg-[#601923]/95 hover:bg-[#3D190B] backdrop-blur-md text-white shadow-2xl border border-white/15 flex items-center justify-between font-bold text-xs sm:text-sm active:scale-[0.99] transition cursor-pointer"
         >
           <span className="flex items-center gap-2">
             <span className="w-7 h-7 rounded-xl bg-white/15 flex items-center justify-center">
@@ -866,27 +669,16 @@ export function PosTerminal({
             </span>
           </span>
           <span className="font-mono text-sm font-extrabold text-[#EFEBDA]">
-            {formatIDR(grandTotal)}
+            {formatIDR(subtotal)}
           </span>
         </button>
       </div>
 
-      {/* Mobile Cart Drawer */}
+      {/* Cart Pop-up Modal (Spacious & Clean) */}
       {mobileCartOpen && (
-        <div className="md:hidden fixed inset-0 z-50 bg-[#3D190B]/55 backdrop-blur-xs flex flex-col justify-end">
-          <div className="h-[88dvh] bg-[#EFEBDA] rounded-t-3xl p-3 flex flex-col shadow-2xl">
-            <div className="flex items-center justify-between px-2 pb-2">
-              <span className="text-xs font-extrabold text-[#601923]">Detail Pesanan</span>
-              <button
-                type="button"
-                onClick={() => setMobileCartOpen(false)}
-                className="px-3 py-1 rounded-full bg-[#E5DBBF] text-xs font-bold text-[#601923] flex items-center gap-1"
-              >
-                <X className="w-3.5 h-3.5" />
-                Tutup
-              </button>
-            </div>
-            <div className="flex-1 min-h-0">{cartPanel}</div>
+        <div className="fixed inset-0 z-50 bg-[#3D190B]/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-lg h-[86dvh] flex flex-col shadow-2xl">
+            {cartPanel}
           </div>
         </div>
       )}
@@ -1159,11 +951,36 @@ export function PosTerminal({
 
       {showPaymentModal && (
         <PaymentModal
-          grandTotal={pendingSplitPayload ? pendingSplitPayload.grandTotal : grandTotal}
+          subtotal={
+            pendingSplitPayload
+              ? pendingSplitPayload.payItems.reduce((s, it) => s + it.unitPrice * it.quantity, 0)
+              : subtotal
+          }
+          initialOrderType={orderType}
+          initialTableNumber={tableNumber}
+          initialCustomerName={customerName}
+          initialDiscountPct={manualDiscount}
+          activeBillId={activeBillId}
+          isSplitPayment={Boolean(pendingSplitPayload)}
+          hasActiveShift={Boolean(activeShift)}
           onClose={() => {
             setShowPaymentModal(false);
             setPendingSplitPayload(null);
           }}
+          onSaveOpenBill={pendingSplitPayload ? undefined : handleSaveBillFromPayment}
+          onPrintKot={
+            pendingSplitPayload
+              ? undefined
+              : (details) => {
+                  setKotPayload({
+                    title: 'Tiket Pesanan Bar & Dapur',
+                    orderType: details.orderType,
+                    tableNumber: details.tableNumber,
+                    customerName: details.customerName,
+                    items: cart,
+                  });
+                }
+          }
           onCompletePayment={handleCompletePayment}
         />
       )}
