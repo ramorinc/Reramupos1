@@ -21,6 +21,7 @@
 html,
 body {
   overscroll-behavior: none;
+  overscroll-behavior-y: contain;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
@@ -70,4 +71,12 @@ body {
     border: none !important;
     margin: 0 !important;
   }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

@@ -679,7 +679,7 @@ export default function CoffeePosApp() {
     <div className="min-h-screen flex flex-col bg-[#EFEBDA]">
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-[#601923]/95 backdrop-blur-md text-white border-b border-[#4A121A] shadow-md">
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-[1600px] mx-auto px-3 md:px-5 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-3">
           {/* Brand */}
           <div className="flex items-center gap-2.5 shrink-0">
             <div className="w-9 h-9 rounded-full bg-[#EFEBDA] p-0.5 flex items-center justify-center shadow-inner overflow-hidden shrink-0">
@@ -698,14 +698,14 @@ export default function CoffeePosApp() {
                 </h1>
 
               </div>
-              <p className="text-[11px] text-[#EFEBDA] mt-0.5 hidden sm:block whitespace-nowrap">
+              <p className="text-[11px] text-[#EFEBDA] mt-0.5 hidden lg:block whitespace-nowrap">
                 {user.displayName} ({user.role})
               </p>
             </div>
           </div>
 
           {/* Desktop Navigation Tabs */}
-          <nav className="hidden md:flex items-center gap-1 bg-[#3D190B]/60 p-1 rounded-xl overflow-x-auto">
+          <nav className="hidden md:flex items-center gap-0.5 lg:gap-1 bg-[#3D190B]/60 p-1 rounded-xl overflow-x-auto no-scrollbar">
             {navItems.map(({ id, label, Icon, badge }) => {
               const active = activeTab === id;
               return (
@@ -713,7 +713,7 @@ export default function CoffeePosApp() {
                   key={id}
                   type="button"
                   onClick={() => setActiveTab(id)}
-                  className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition cursor-pointer ${
+                  className={`px-2.5 lg:px-3 py-1.5 lg:py-2 rounded-lg text-[11px] lg:text-xs font-bold flex items-center gap-1 lg:gap-1.5 whitespace-nowrap transition cursor-pointer ${
                     active
                       ? 'bg-[#EFEBDA] text-[#3D190B] shadow-xs'
                       : 'text-[#EFEBDA] hover:text-white hover:bg-white/10'
@@ -756,7 +756,7 @@ export default function CoffeePosApp() {
             <button
               type="button"
               onClick={() => setActiveTab('shifts')}
-              className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border whitespace-nowrap transition cursor-pointer ${
+              className={`hidden sm:flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-[11px] lg:text-xs font-semibold border whitespace-nowrap transition cursor-pointer ${
                 activeShift
                   ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
                   : 'bg-amber-950/60 border-amber-500/40 text-amber-200'
@@ -798,7 +798,7 @@ export default function CoffeePosApp() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 pt-4 pb-36 md:py-5">
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 md:px-4 lg:px-6 pt-3 pb-32 md:py-4">
         {activeTab === 'pos' && (
           <PosTerminal
             products={dbState.products}

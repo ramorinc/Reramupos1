@@ -479,7 +479,7 @@ export function PosTerminal({
       </div>
 
       {/* Cart Items */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5 min-h-[200px]">
+      <div className="flex-1 overflow-y-auto px-3.5 py-2.5 space-y-2 min-h-[100px]">
         {cart.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center py-8 px-4">
             <div className="w-12 h-12 rounded-2xl bg-[#EFEBDA] border border-[#E5DBBF] flex items-center justify-center text-[#89895D] mb-3">
@@ -684,7 +684,7 @@ export function PosTerminal({
   );
 
   return (
-    <div className="flex flex-col lg:flex-row gap-5 h-full">
+    <div className="flex flex-col md:flex-row gap-3.5 lg:gap-5 h-full">
       {/* Left: Catalog */}
       <div className="flex-1 flex flex-col min-w-0">
         {!activeShift && (
@@ -714,14 +714,14 @@ export function PosTerminal({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari kopi, snack, makanan, atau SKU..."
+                placeholder="Cari kopi, matcha, tea, atau SKU..."
                 className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-[#E5DBBF] bg-[#EFEBDA]/70 text-xs sm:text-sm text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#601923]/20 focus:border-[#601923]"
               />
             </div>
             <button
               type="button"
               onClick={() => setShowOpenBillsModal(true)}
-              className="lg:hidden px-3.5 py-2 rounded-2xl bg-[#601923] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-xs"
+              className="md:hidden px-3.5 py-2 rounded-2xl bg-[#601923] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-xs"
             >
               <ClipboardList className="w-4 h-4" />
               <span>Bill ({openBills.length})</span>
@@ -729,7 +729,7 @@ export function PosTerminal({
           </div>
 
           <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
-            {CATEGORIES.map((cat) => {
+            {CATEGORIES.filter((cat) => cat === 'Semua' || products.some((p) => p.category === cat)).map((cat) => {
               const active = selectedCategory === cat;
               const count =
                 cat === 'Semua'
@@ -761,7 +761,7 @@ export function PosTerminal({
         </div>
 
         {/* Product Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4 pb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 lg:gap-3.5 pb-6">
           {filteredProducts.map((product) => {
             const isOutOfStock = !product.isAvailable || product.stock <= 0;
             const isLowStock = !isOutOfStock && product.stock <= product.minStock;
@@ -781,7 +781,7 @@ export function PosTerminal({
                     : 'border-[#E5DBBF] shadow-xs hover:border-[#601923]/40 hover:shadow-lg hover:-translate-y-0.5 cursor-pointer active:scale-[0.98]'
                 }`}
               >
-                <div className="relative h-24 sm:h-32 w-full overflow-hidden bg-[#F7F4E9]">
+                <div className="relative h-20 sm:h-24 lg:h-28 w-full overflow-hidden bg-[#F7F4E9]">
                   <MenuArtwork
                     imageUrl={product.imageUrl}
                     artworkKey={product.artworkKey}
@@ -846,12 +846,12 @@ export function PosTerminal({
       </div>
 
       {/* Right: Desktop Cart */}
-      <div className="hidden lg:block w-[375px] xl:w-[410px] shrink-0 lg:sticky lg:top-4 lg:h-[calc(100vh-7.5rem)]">
+      <div className="hidden md:block w-[305px] lg:w-[365px] xl:w-[410px] shrink-0 md:sticky md:top-20 md:h-[calc(100dvh-5.5rem)]">
         {cartPanel}
       </div>
 
       {/* Mobile Floating Cart Button */}
-      <div className="lg:hidden fixed bottom-[76px] left-3 right-3 z-30">
+      <div className="md:hidden fixed bottom-[76px] left-3 right-3 z-30">
         <button
           type="button"
           onClick={() => setMobileCartOpen(true)}
@@ -873,7 +873,7 @@ export function PosTerminal({
 
       {/* Mobile Cart Drawer */}
       {mobileCartOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-[#3D190B]/55 backdrop-blur-xs flex flex-col justify-end">
+        <div className="md:hidden fixed inset-0 z-50 bg-[#3D190B]/55 backdrop-blur-xs flex flex-col justify-end">
           <div className="h-[88dvh] bg-[#EFEBDA] rounded-t-3xl p-3 flex flex-col shadow-2xl">
             <div className="flex items-center justify-between px-2 pb-2">
               <span className="text-xs font-extrabold text-[#601923]">Detail Pesanan</span>
