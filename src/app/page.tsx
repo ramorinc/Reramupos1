@@ -679,10 +679,10 @@ export default function CoffeePosApp() {
     <div className="min-h-screen flex flex-col bg-[#EFEBDA]">
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-[#601923]/95 backdrop-blur-md text-white border-b border-[#4A121A] shadow-md">
-        <div className="max-w-[1600px] mx-auto px-3 md:px-5 h-14 md:h-16 flex items-center justify-between gap-2 md:gap-3">
+        <div className="max-w-[1600px] mx-auto px-2.5 md:px-4 h-12 md:h-14 flex items-center justify-between gap-2">
           {/* Brand */}
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-9 h-9 rounded-full bg-[#EFEBDA] p-0.5 flex items-center justify-center shadow-inner overflow-hidden shrink-0">
+            <div className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-[#EFEBDA] p-0.5 flex items-center justify-center shadow-inner overflow-hidden shrink-0">
               <Image
                 src="/reramu-logo.png"
                 alt={SHOP_CONFIG.name}
@@ -693,7 +693,7 @@ export default function CoffeePosApp() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-none whitespace-nowrap">
+                <h1 className="text-xs sm:text-sm font-extrabold tracking-tight leading-none whitespace-nowrap">
                   {SHOP_CONFIG.name}
                 </h1>
 
@@ -798,7 +798,7 @@ export default function CoffeePosApp() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 md:px-4 lg:px-6 pt-3 pb-32 md:py-4">
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-2.5 md:px-3.5 lg:px-5 pt-2.5 pb-28 md:py-3">
         {activeTab === 'pos' && (
           <PosTerminal
             products={dbState.products}

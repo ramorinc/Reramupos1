@@ -428,7 +428,7 @@ export function PosTerminal({
           <button
             type="button"
             onClick={() => setOrderType('Dine-in')}
-            className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+            className={`flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
               orderType === 'Dine-in'
                 ? 'bg-[#601923] text-white border-[#601923]'
                 : 'bg-white text-[#543A2C] border-[#E5DBBF] hover:border-[#89895D]'
@@ -440,7 +440,7 @@ export function PosTerminal({
           <button
             type="button"
             onClick={() => setOrderType('Takeaway')}
-            className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+            className={`flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-xl text-[11px] font-bold border transition cursor-pointer ${
               orderType === 'Takeaway'
                 ? 'bg-[#601923] text-white border-[#601923]'
                 : 'bg-white text-[#543A2C] border-[#E5DBBF] hover:border-[#89895D]'
@@ -456,7 +456,7 @@ export function PosTerminal({
             <select
               value={tableNumber}
               onChange={(e) => setTableNumber(e.target.value)}
-              className="rounded-xl border border-[#E5DBBF] bg-white px-3 py-1.5 text-xs font-bold text-[#3D190B] focus:outline-none focus:ring-2 focus:ring-[#89895D]/30"
+              className="rounded-xl border border-[#E5DBBF] bg-white px-2.5 py-1 text-[11px] font-bold text-[#3D190B] focus:outline-none focus:ring-2 focus:ring-[#89895D]/30"
             >
               {TABLE_NUMBERS.map((t) => (
                 <option key={t} value={t}>
@@ -472,7 +472,7 @@ export function PosTerminal({
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="Nama tamu (opsional)"
-              className="w-full pl-8 pr-2.5 py-1.5 rounded-xl border border-[#E5DBBF] bg-white text-xs text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#89895D]/30"
+              className="w-full pl-7 pr-2 py-1 rounded-xl border border-[#E5DBBF] bg-white text-[11px] text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#89895D]/30"
             />
           </div>
         </div>
@@ -502,7 +502,7 @@ export function PosTerminal({
           cart.map((item) => (
             <div
               key={item.cartId}
-              className="rounded-xl border border-[#E5DBBF] bg-[#EFEBDA]/60 p-3 space-y-2"
+              className="rounded-xl border border-[#E5DBBF] bg-[#EFEBDA]/60 p-2 space-y-1.5"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -628,9 +628,9 @@ export function PosTerminal({
               <span className="font-mono">-{formatIDR(discountAmount)}</span>
             </div>
           )}
-          <div className="flex justify-between items-center pt-2 border-t border-[#E5DBBF] text-base font-extrabold text-[#3D190B]">
+          <div className="flex justify-between items-center pt-1.5 border-t border-[#E5DBBF] text-xs lg:text-sm font-extrabold text-[#3D190B]">
             <span>Grand Total</span>
-            <span className="font-mono text-lg text-[#601923]">{formatIDR(grandTotal)}</span>
+            <span className="font-mono text-sm lg:text-base text-[#601923]">{formatIDR(grandTotal)}</span>
           </div>
         </div>
 
@@ -660,7 +660,7 @@ export function PosTerminal({
             type="button"
             disabled={cart.length === 0 || savingBill}
             onClick={handleSaveBillClick}
-            className="col-span-5 py-3.5 px-3 rounded-xl border border-[#601923] bg-white hover:bg-[#EFEBDA] disabled:border-[#D9CFC5] disabled:text-[#89895D] text-[#601923] font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+            className="col-span-5 py-2.5 lg:py-3 px-2.5 rounded-xl border border-[#601923] bg-white hover:bg-[#EFEBDA] disabled:border-[#D9CFC5] disabled:text-[#89895D] text-[#601923] font-bold text-[11px] lg:text-xs flex items-center justify-center gap-1 transition cursor-pointer"
           >
             <BookmarkPlus className="w-4 h-4 shrink-0" />
             <span>{activeBillId ? 'Update Bill' : 'Simpan Bill'}</span>
@@ -673,7 +673,7 @@ export function PosTerminal({
               setPendingSplitPayload(null);
               setShowPaymentModal(true);
             }}
-            className="col-span-7 py-3.5 px-3 rounded-xl bg-[#601923] hover:bg-[#3D190B] disabled:bg-[#B8B193] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer"
+            className="col-span-7 py-2.5 lg:py-3 px-2.5 rounded-xl bg-[#601923] hover:bg-[#3D190B] disabled:bg-[#B8B193] text-white font-bold text-[11px] lg:text-xs flex items-center justify-center gap-1 shadow-md transition cursor-pointer"
           >
             <Receipt className="w-4 h-4 shrink-0" />
             <span>{!activeShift ? 'Buka Shift Dulu' : `Bayar · ${formatIDR(grandTotal)}`}</span>
@@ -706,7 +706,7 @@ export function PosTerminal({
         )}
 
         {/* Search & Category Tabs */}
-        <div className="bg-white/90 backdrop-blur-xs rounded-3xl border border-[#E5DBBF] p-3 sm:p-4 mb-4 space-y-3 shadow-xs">
+        <div className="bg-white/90 backdrop-blur-xs rounded-2xl border border-[#E5DBBF] p-2 sm:p-2.5 mb-2.5 space-y-2 shadow-xs">
           <div className="flex gap-2">
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-[#89895D] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -715,7 +715,7 @@ export function PosTerminal({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari kopi, matcha, tea, atau SKU..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-[#E5DBBF] bg-[#EFEBDA]/70 text-xs sm:text-sm text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#601923]/20 focus:border-[#601923]"
+                className="w-full pl-9 pr-3 py-1.5 sm:py-2 rounded-xl border border-[#E5DBBF] bg-[#EFEBDA]/70 text-xs text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#601923]/20 focus:border-[#601923]"
               />
             </div>
             <button
@@ -740,7 +740,7 @@ export function PosTerminal({
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer ${
                     active
                       ? 'bg-[#601923] text-[#EFEBDA] shadow-sm'
                       : 'bg-[#F7F4E9] text-[#6B5344] border border-[#E5DBBF] hover:border-[#601923]/40'
@@ -761,7 +761,7 @@ export function PosTerminal({
         </div>
 
         {/* Product Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 lg:gap-3.5 pb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 lg:gap-2.5 pb-6">
           {filteredProducts.map((product) => {
             const isOutOfStock = !product.isAvailable || product.stock <= 0;
             const isLowStock = !isOutOfStock && product.stock <= product.minStock;
@@ -775,13 +775,13 @@ export function PosTerminal({
                 type="button"
                 disabled={isOutOfStock}
                 onClick={() => setSelectedProduct(product)}
-                className={`group text-left rounded-3xl bg-white border transition-all duration-200 overflow-hidden flex flex-col ${
+                className={`group text-left rounded-2xl bg-white border transition-all duration-200 overflow-hidden flex flex-col ${
                   isOutOfStock
                     ? 'border-[#E5DBBF] opacity-60 cursor-not-allowed'
                     : 'border-[#E5DBBF] shadow-xs hover:border-[#601923]/40 hover:shadow-lg hover:-translate-y-0.5 cursor-pointer active:scale-[0.98]'
                 }`}
               >
-                <div className="relative h-20 sm:h-24 lg:h-28 w-full overflow-hidden bg-[#F7F4E9]">
+                <div className="relative h-14 sm:h-16 lg:h-20 w-full overflow-hidden bg-[#F7F4E9]">
                   <MenuArtwork
                     imageUrl={product.imageUrl}
                     artworkKey={product.artworkKey}
@@ -814,21 +814,21 @@ export function PosTerminal({
                   )}
                 </div>
 
-                <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col justify-between gap-2">
+                <div className="p-2 lg:p-2.5 flex-1 flex flex-col justify-between gap-1">
                   <div>
                     <span className="inline-block text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-[#89895D]">
                       {product.category}
                     </span>
-                    <h3 className="text-xs sm:text-sm font-bold text-[#3D190B] line-clamp-2 leading-snug mt-0.5">
+                    <h3 className="text-[11px] sm:text-xs font-bold text-[#3D190B] line-clamp-2 leading-tight mt-0.5">
                       {product.name}
                     </h3>
                   </div>
 
                   <div className="flex items-center justify-between gap-1 pt-1">
-                    <span className="text-xs sm:text-sm font-mono font-extrabold text-[#601923]">
+                    <span className="text-[11px] sm:text-xs font-mono font-extrabold text-[#601923]">
                       {formatIDR(product.price)}
                     </span>
-                    <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#601923] group-hover:bg-[#3D190B] text-[#EFEBDA] flex items-center justify-center shadow-xs transition shrink-0">
+                    <span className="w-6 h-6 lg:w-7 lg:h-7 rounded-full bg-[#601923] group-hover:bg-[#3D190B] text-[#EFEBDA] flex items-center justify-center shadow-xs transition shrink-0">
                       <Plus className="w-4 h-4" />
                     </span>
                   </div>
@@ -846,7 +846,7 @@ export function PosTerminal({
       </div>
 
       {/* Right: Desktop Cart */}
-      <div className="hidden md:block w-[305px] lg:w-[365px] xl:w-[410px] shrink-0 md:sticky md:top-20 md:h-[calc(100dvh-5.5rem)]">
+      <div className="hidden md:block w-[268px] lg:w-[330px] xl:w-[375px] shrink-0 md:sticky md:top-16 md:h-[calc(100dvh-4.5rem)]">
         {cartPanel}
       </div>
 
