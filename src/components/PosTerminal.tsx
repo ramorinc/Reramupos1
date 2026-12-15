@@ -28,7 +28,6 @@ import {
   Shift,
   Transaction,
 } from '@/lib/types';
-import { MenuArtwork } from './MenuArtwork';
 import { ModifierModal } from './ModifierModal';
 import { PaymentModal } from './PaymentModal';
 import { ReceiptModal } from './ReceiptModal';
@@ -513,30 +512,20 @@ export function PosTerminal({
           </div>
         )}
 
-        {/* Search & Category Tabs */}
-        <div className="bg-white/90 backdrop-blur-xs rounded-2xl border border-[#E5DBBF] p-2 sm:p-2.5 mb-2.5 space-y-2 shadow-xs">
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#89895D] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari kopi, matcha, tea, atau SKU..."
-                className="w-full pl-9 pr-3 py-1.5 sm:py-2 rounded-xl border border-[#E5DBBF] bg-[#EFEBDA]/70 text-xs text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#601923]/20 focus:border-[#601923]"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowOpenBillsModal(true)}
-              className="px-3 py-1.5 rounded-xl bg-[#EFEBDA] border border-[#E5DBBF] hover:border-[#601923] text-[#601923] text-xs font-bold flex items-center gap-1.5 shrink-0 shadow-2xs cursor-pointer"
-            >
-              <ClipboardList className="w-3.5 h-3.5" />
-              <span>Open Bill ({openBills.length})</span>
-            </button>
+        {/* Compact Search, Categories & Open Bill in 1 Bar */}
+        <div className="bg-white/95 backdrop-blur-xs rounded-2xl border border-[#E5DBBF] p-2 mb-2 flex flex-wrap items-center gap-1.5 shadow-xs">
+          <div className="relative flex-1 min-w-[160px]">
+            <Search className="w-3.5 h-3.5 text-[#89895D] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari menu..."
+              className="w-full pl-8 pr-2.5 py-1.5 rounded-xl border border-[#E5DBBF] bg-[#EFEBDA]/70 text-xs text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#601923]/20 focus:border-[#601923]"
+            />
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
             {CATEGORIES.filter((cat) => cat === 'Semua' || products.some((p) => p.category === cat)).map((cat) => {
               const active = selectedCategory === cat;
               const count =
@@ -548,15 +537,15 @@ export function PosTerminal({
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer ${
                     active
-                      ? 'bg-[#601923] text-[#EFEBDA] shadow-sm'
+                      ? 'bg-[#601923] text-[#EFEBDA] shadow-xs'
                       : 'bg-[#F7F4E9] text-[#6B5344] border border-[#E5DBBF] hover:border-[#601923]/40'
                   }`}
                 >
                   <span>{cat}</span>
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+                    className={`px-1 rounded-full text-[9px] ${
                       active ? 'bg-white/20 text-white' : 'bg-[#E5DBBF]/80 text-[#3D190B]'
                     }`}
                   >
@@ -566,10 +555,19 @@ export function PosTerminal({
               );
             })}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowOpenBillsModal(true)}
+            className="px-2.5 py-1.5 rounded-xl bg-[#EFEBDA] border border-[#E5DBBF] hover:border-[#601923] text-[#601923] text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+          >
+            <ClipboardList className="w-3.5 h-3.5" />
+            <span>Bill ({openBills.length})</span>
+          </button>
         </div>
 
-        {/* Full-Width Product Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 lg:gap-2.5 pb-20">
+        {/* 1-Full-Page Product Tile Grid */}
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 xl:grid-cols-8 gap-1.5 sm:gap-2 pb-16">
           {filteredProducts.map((product) => {
             const isOutOfStock = !product.isAvailable || product.stock <= 0;
             const isLowStock = !isOutOfStock && product.stock <= product.minStock;
@@ -577,67 +575,55 @@ export function PosTerminal({
               .filter((c) => c.productId === product.id)
               .reduce((s, c) => s + c.quantity, 0);
 
+            const accentColor =
+              product.category === 'Coffee'
+                ? 'bg-[#601923]'
+                : product.name.toLowerCase().includes('tea') || product.name.toLowerCase().includes('reramu')
+                  ? 'bg-[#B37A1E]'
+                  : 'bg-[#487643]';
+
             return (
               <button
                 key={product.id}
                 type="button"
                 disabled={isOutOfStock}
                 onClick={() => setSelectedProduct(product)}
-                className={`group text-left rounded-2xl bg-white border transition-all duration-200 overflow-hidden flex flex-col ${
+                className={`group relative text-left rounded-xl bg-white border transition-all duration-150 overflow-hidden flex flex-col justify-between min-h-[76px] sm:min-h-[82px] ${
                   isOutOfStock
-                    ? 'border-[#E5DBBF] opacity-60 cursor-not-allowed'
-                    : 'border-[#E5DBBF] shadow-xs hover:border-[#601923]/40 hover:shadow-lg hover:-translate-y-0.5 cursor-pointer active:scale-[0.98]'
+                    ? 'border-[#E5DBBF] opacity-55 cursor-not-allowed'
+                    : inCartQty > 0
+                      ? 'border-[#601923] ring-1 ring-[#601923]/30 shadow-sm cursor-pointer active:scale-[0.97]'
+                      : 'border-[#E5DBBF] shadow-2xs hover:border-[#601923]/50 hover:shadow-md cursor-pointer active:scale-[0.97]'
                 }`}
               >
-                <div className="relative h-14 sm:h-16 lg:h-20 w-full overflow-hidden bg-[#F7F4E9]">
-                  <MenuArtwork
-                    imageUrl={product.imageUrl}
-                    artworkKey={product.artworkKey}
-                    category={product.category}
-                    name={product.name}
-                    className="w-full h-full group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-black/10 to-transparent" />
+                <div className={`h-1 w-full ${accentColor}`} />
 
-                  <span
-                    className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold backdrop-blur-md shadow-xs ${
-                      isOutOfStock
-                        ? 'bg-rose-600/95 text-white'
-                        : isLowStock
-                          ? 'bg-amber-500/95 text-white'
-                          : 'bg-white/85 text-[#1F7A54]'
-                    }`}
-                  >
-                    {isOutOfStock
-                      ? 'Habis'
-                      : isLowStock
-                        ? `Sisa ${product.stock}`
-                        : `Stok ${product.stock}`}
-                  </span>
-
-                  {inCartQty > 0 && (
-                    <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#601923] text-white text-[10px] font-extrabold flex items-center justify-center shadow ring-2 ring-white">
-                      {inCartQty}
-                    </span>
-                  )}
-                </div>
-
-                <div className="p-2 lg:p-2.5 flex-1 flex flex-col justify-between gap-1">
-                  <div>
-                    <span className="inline-block text-[9px] font-bold uppercase tracking-wider text-[#89895D]">
-                      {product.category}
-                    </span>
-                    <h3 className="text-[11px] sm:text-xs font-bold text-[#3D190B] line-clamp-2 leading-tight mt-0.5">
+                <div className="p-2 flex-1 flex flex-col justify-between gap-1">
+                  <div className="flex items-start justify-between gap-1">
+                    <h3 className="text-[11px] font-bold text-[#3D190B] line-clamp-2 leading-tight">
                       {product.name}
                     </h3>
+                    {inCartQty > 0 && (
+                      <span className="w-5 h-5 rounded-full bg-[#601923] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0 shadow-xs">
+                        {inCartQty}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-between gap-1 pt-0.5">
-                    <span className="text-[11px] sm:text-xs font-mono font-extrabold text-[#601923]">
+                    <span className="text-[11px] font-mono font-extrabold text-[#601923]">
                       {formatIDR(product.price)}
                     </span>
-                    <span className="w-6 h-6 lg:w-7 lg:h-7 rounded-full bg-[#601923] group-hover:bg-[#3D190B] text-[#EFEBDA] flex items-center justify-center shadow-xs transition shrink-0">
-                      <Plus className="w-3.5 h-3.5" />
+                    <span
+                      className={`text-[9px] font-bold px-1 py-0.5 rounded ${
+                        isOutOfStock
+                          ? 'bg-rose-100 text-rose-700'
+                          : isLowStock
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'text-[#89895D]'
+                      }`}
+                    >
+                      {isOutOfStock ? 'Habis' : `${product.stock}`}
                     </span>
                   </div>
                 </div>
@@ -646,7 +632,7 @@ export function PosTerminal({
           })}
 
           {filteredProducts.length === 0 && (
-            <div className="col-span-full rounded-2xl bg-white border border-[#E5DBBF] p-10 text-center text-sm text-[#6B5344]">
+            <div className="col-span-full rounded-2xl bg-white border border-[#E5DBBF] p-8 text-center text-xs text-[#6B5344]">
               Tidak ada menu yang cocok dengan pencarian &ldquo;{searchQuery}&rdquo;.
             </div>
           )}

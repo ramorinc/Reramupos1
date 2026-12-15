@@ -31,6 +31,7 @@ import {
 } from 'recharts';
 import {
   buildDailyTrend,
+  buildHourlyTrend,
   computeCategoryBreakdown,
   computePnlSummary,
   computeTopSellingProducts,
@@ -53,6 +54,7 @@ interface AnalyticsDashboardProps {
 
 type RangePreset = '7d' | '30d' | 'custom';
 type PnlScope = 'today' | 'range';
+type ChartGranularity = 'daily' | 'hourly';
 
 const PIE_COLORS = ['#601923', '#89895D', '#D49A5A', '#1F7A54'];
 
@@ -82,6 +84,8 @@ export function AnalyticsDashboard({
   const [customStart, setCustomStart] = useState<string>(getOffsetDateKey(-6));
   const [customEnd, setCustomEnd] = useState<string>(todayKey);
   const [pnlScope, setPnlScope] = useState<PnlScope>('range');
+  const [chartGranularity, setChartGranularity] = useState<ChartGranularity>('daily');
+  const [hourlyDate, setHourlyDate] = useState<string>(todayKey);
 
   // Expense Form Modal
   const [showExpenseModal, setShowExpenseModal] = useState(false);
@@ -152,6 +156,19 @@ export function AnalyticsDashboard({
     () => buildDailyTrend(state, startDate, endDate),
     [state, startDate, endDate]
   );
+
+  const hourlyTrend = useMemo(
+    () => buildHourlyTrend(state, hourlyDate),
+    [state, hourlyDate]
+  );
+
+  const activeChartData = chartGranularity === 'hourly' ? hourlyTrend : dailyTrend;
+  const peakHourPoint = useMemo(() => {
+    if (hourlyTrend.length === 0) return null;
+    return hourlyTrend.reduce((best, cur) =>
+      cur.grossRevenue > best.grossRevenue ? cur : best
+    );
+  }, [hourlyTrend]);
 
   const categorySlices = useMemo(
     () => computeCategoryBreakdown(rangeTransactions),
@@ -350,13 +367,54 @@ export function AnalyticsDashboard({
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
             <h3 className="text-base font-extrabold text-[#3D190B]">
-              Grafik Tren Omset, HPP & Laba Bersih Harian
+              {chartGranularity === 'hourly'
+                ? 'Grafik Omset, HPP & Laba Per Jam'
+                : 'Grafik Tren Omset, HPP & Laba Bersih Harian'}
             </h3>
             <p className="text-xs text-[#6B5344]">
-              Periode {formatDateShort(startDate)} – {formatDateShort(endDate)} (
-              {dailyTrend.length} hari)
+              {chartGranularity === 'hourly'
+                ? `Tanggal ${formatDateShort(hourlyDate)}${
+                    peakHourPoint && peakHourPoint.grossRevenue > 0
+                      ? ` · Jam tersibuk: ${peakHourPoint.label} (${formatIDR(peakHourPoint.grossRevenue)})`
+                      : ' · Belum ada transaksi pada tanggal ini'
+                  }`
+                : `Periode ${formatDateShort(startDate)} – ${formatDateShort(endDate)} (${dailyTrend.length} hari)`}
             </p>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl bg-[#EFEBDA] border border-[#E5DBBF] p-0.5">
+              {(
+                [
+                  { id: 'daily', label: 'Harian' },
+                  { id: 'hourly', label: 'Per Jam' },
+                ] as const
+              ).map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setChartGranularity(g.id)}
+                  className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    chartGranularity === g.id
+                      ? 'bg-[#601923] text-white shadow-xs'
+                      : 'text-[#6B5344] hover:text-[#3D190B]'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+
+            {chartGranularity === 'hourly' && (
+              <input
+                type="date"
+                value={hourlyDate}
+                onChange={(e) => setHourlyDate(e.target.value)}
+                className="rounded-xl border border-[#E5DBBF] bg-[#EFEBDA] px-2.5 py-1 text-xs font-bold text-[#3D190B] focus:outline-none"
+              />
+            )}
+          </div>
+
           <div className="flex items-center gap-4 text-xs font-semibold text-[#543A2C]">
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-xs bg-[#8B5A2B]" />
@@ -375,7 +433,7 @@ export function AnalyticsDashboard({
 
         <div className="h-[320px] w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={dailyTrend} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+            <ComposedChart data={activeChartData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#EFE6DC" vertical={false} />
               <XAxis
                 dataKey="label"

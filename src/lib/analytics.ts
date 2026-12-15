@@ -170,6 +170,46 @@ export function buildDailyTrend(
   });
 }
 
+
+export function buildHourlyTrend(
+  state: Pick<PosDatabaseState, 'transactions'>,
+  targetDateKey: string
+): DailyTrendPoint[] {
+  const txByHour = new Map<number, Transaction[]>();
+  let minHour = 7;
+  let maxHour = 22;
+
+  for (const tx of state.transactions) {
+    if (toLocalDateKey(tx.createdAt) !== targetDateKey) continue;
+    const h = new Date(tx.createdAt).getHours();
+    if (h < minHour) minHour = h;
+    if (h > maxHour) maxHour = h;
+    const list = txByHour.get(h) ?? [];
+    list.push(tx);
+    txByHour.set(h, list);
+  }
+
+  const points: DailyTrendPoint[] = [];
+  for (let h = minHour; h <= maxHour; h++) {
+    const hourTx = txByHour.get(h) ?? [];
+    const pnl = computePnlSummary(hourTx, []);
+    const hh = String(h).padStart(2, '0');
+    points.push({
+      dateKey: `${targetDateKey}T${hh}`,
+      label: `${hh}:00`,
+      grossRevenue: pnl.grossSales,
+      discountsAndRefunds: pnl.discountsAndRefunds,
+      netRevenue: pnl.netSales,
+      totalHpp: pnl.totalCogs,
+      grossProfit: pnl.grossProfit,
+      expenses: 0,
+      netProfit: pnl.grossProfit,
+      txCount: pnl.completedTxCount,
+    });
+  }
+  return points;
+}
+
 export function computeCategoryBreakdown(transactions: Transaction[]): CategorySlice[] {
   const categories: ProductCategory[] = ['Coffee', 'Non-Coffee', 'Snack', 'Main Course'];
   const map = new Map<ProductCategory, { revenue: number; qty: number; hpp: number }>();
