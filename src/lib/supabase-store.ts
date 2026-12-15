@@ -353,6 +353,12 @@ export async function seedSupabaseDatabase(forceReset = false): Promise<PosDatab
     await sb.from('shifts').delete().neq('id', '');
     await sb.from('products').delete().neq('id', '');
     await sb.from('staff_users').delete().neq('id', '');
+    try {
+      await sb.from('material_logs').delete().neq('id', '');
+      await sb.from('raw_materials').delete().neq('id', '');
+    } catch {
+      // Ignore if tables not yet created
+    }
   }
 
   const { error: staffErr } = await sb.from('staff_users').upsert(seed.staffUsers.map(toStaffRow), { onConflict: 'id', ignoreDuplicates: true });
@@ -383,6 +389,17 @@ export async function seedSupabaseDatabase(forceReset = false): Promise<PosDatab
       const { error: itemErr } = await sb.from('transaction_items').upsert(itemChunk, { onConflict: 'id', ignoreDuplicates: true });
       if (itemErr) throw itemErr;
     }
+  }
+
+  try {
+    if (seed.rawMaterials.length > 0) {
+      await sb.from('raw_materials').upsert(seed.rawMaterials.map(toRawMaterialRow), { onConflict: 'id', ignoreDuplicates: true });
+    }
+    if (seed.materialLogs.length > 0) {
+      await sb.from('material_logs').upsert(seed.materialLogs.map(toMaterialLogRow), { onConflict: 'id', ignoreDuplicates: true });
+    }
+  } catch {
+    // Ignore if tables not yet created
   }
 
   return seed;
