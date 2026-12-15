@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Flame, Snowflake, X, Minus, Plus, MessageSquare } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Flame, Snowflake, X, Minus, Plus, MessageSquare, Sparkles } from 'lucide-react';
+import { DRINK_ADDONS } from '@/lib/config';
 import { formatIDR } from '@/lib/format';
 import {
   CartItem,
@@ -25,11 +26,27 @@ export function ModifierModal({ product, onClose, onConfirm }: ModifierModalProp
 
   const [temperature, setTemperature] = useState<TemperatureOption>(defaultTemp);
   const [sugar, setSugar] = useState<SugarOption>('Normal Sugar');
+  const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
   const [note, setNote] = useState<string>('');
   const [quantity, setQuantity] = useState<number>(1);
 
-  const unitPrice = product.price;
-  const unitHpp = product.hpp;
+  const toggleAddon = (id: string) => {
+    setSelectedAddons((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const { extraPrice, extraHpp, addonLabels } = useMemo(() => {
+    const picked = DRINK_ADDONS.filter((a) => selectedAddons.includes(a.id));
+    return {
+      extraPrice: picked.reduce((s, a) => s + a.price, 0),
+      extraHpp: picked.reduce((s, a) => s + a.hpp, 0),
+      addonLabels: picked.map((a) => `+${a.label}`),
+    };
+  }, [selectedAddons]);
+
+  const unitPrice = product.price + extraPrice;
+  const unitHpp = product.hpp + extraHpp;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,12 +55,16 @@ export function ModifierModal({ product, onClose, onConfirm }: ModifierModalProp
       size: 'Regular',
       sugar,
       milk: 'Fresh Milk',
+      addons: addonLabels,
       note: note.trim(),
     };
 
     const parts: string[] = [];
     if (isDrink) {
       parts.push(temperature, sugar);
+    }
+    if (addonLabels.length > 0) {
+      parts.push(addonLabels.join(', '));
     }
     if (modifiers.note) {
       parts.push(`"${modifiers.note}"`);
@@ -55,7 +76,7 @@ export function ModifierModal({ product, onClose, onConfirm }: ModifierModalProp
       productName: product.name,
       category: product.category,
       basePrice: product.price,
-      modifierExtraPrice: 0,
+      modifierExtraPrice: extraPrice,
       unitPrice,
       unitHpp,
       quantity,
@@ -149,6 +170,40 @@ export function ModifierModal({ product, onClose, onConfirm }: ModifierModalProp
                   })}
                 </div>
               </div>
+
+              {/* Additional / Add-on */}
+              <div>
+                <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#6B5344] mb-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#89895D]" />
+                  Additional (Opsional)
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {DRINK_ADDONS.map((addon) => {
+                    const active = selectedAddons.includes(addon.id);
+                    return (
+                      <button
+                        key={addon.id}
+                        type="button"
+                        onClick={() => toggleAddon(addon.id)}
+                        className={`flex flex-col items-center justify-center py-2 px-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                          active
+                            ? 'bg-[#601923] text-white border-[#601923] shadow-xs'
+                            : 'bg-[#EFEBDA] text-[#543A2C] border-[#E5DBBF] hover:border-[#601923]/40'
+                        }`}
+                      >
+                        <span>+ {addon.label}</span>
+                        <span
+                          className={`text-[10px] font-mono mt-0.5 ${
+                            active ? 'text-[#EFEBDA]' : 'text-[#89895D]'
+                          }`}
+                        >
+                          +{formatIDR(addon.price)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </>
           )}
 
@@ -159,7 +214,7 @@ export function ModifierModal({ product, onClose, onConfirm }: ModifierModalProp
               Catatan Barista (Opsional)
             </label>
             <div className="flex flex-wrap gap-1.5 mb-2">
-              {['Es Dipisah', 'Less Ice', 'Extra Shot', 'Pisah Gula', 'Tanpa Sedotan'].map(
+              {['Es Dipisah', 'Less Ice', 'Pisah Gula', 'Tanpa Sedotan'].map(
                 (preset) => {
                   const active = note.toLowerCase().includes(preset.toLowerCase());
                   return (
@@ -195,7 +250,7 @@ export function ModifierModal({ product, onClose, onConfirm }: ModifierModalProp
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Catatan tambahan (opsional)..."
+              placeholder="Catatan tambahan (mis: rasa syrup vanilla)..."
               className="w-full rounded-xl border border-[#E5DBBF] bg-[#EFEBDA] px-3 py-2 text-xs text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#89895D]/30 focus:border-[#89895D]"
             />
           </div>

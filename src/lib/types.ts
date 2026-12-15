@@ -73,11 +73,19 @@ export type SizeOption = 'Regular' | 'Large';
 export type SugarOption = 'Normal Sugar' | 'Less Sugar' | 'No Sugar';
 export type MilkOption = 'Fresh Milk' | 'Oat Milk' | 'Tanpa Susu';
 
+export interface AddonOption {
+  id: string;
+  label: string;
+  price: number;
+  hpp: number;
+}
+
 export interface ItemModifiers {
   temperature: TemperatureOption;
   size: SizeOption;
   sugar: SugarOption;
   milk: MilkOption;
+  addons?: string[];
   note: string;
 }
 

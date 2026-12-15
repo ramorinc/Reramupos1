@@ -1,4 +1,4 @@
-import { VoucherOption } from './types';
+import { AddonOption, VoucherOption } from './types';
 
 export const SHOP_CONFIG = {
   name: 'Reramu Coffee House',
@@ -24,6 +24,13 @@ export const MODIFIER_PRICING = {
   oatMilkExtraHpp: 4200,
   largeExtraHpp: 1800,
 } as const;
+
+
+export const DRINK_ADDONS: AddonOption[] = [
+  { id: 'extra-shot', label: 'Extra Shot', price: 5000, hpp: 3420 },
+  { id: 'extra-syrup', label: 'Extra Syrup', price: 5000, hpp: 1350 },
+  { id: 'extra-foam', label: 'Extra Foam', price: 5000, hpp: 825 },
+];
 
 export const TABLE_NUMBERS = [
   'Meja 01',

@@ -436,7 +436,7 @@ export function createSeedProducts(): Product[] {
     {
       id: 'prod-1',
       sku: 'COF-001',
-      name: 'Kopi Susu Gula Aren (Iced)',
+      name: 'Ramuan Sukma',
       category: 'Coffee',
       price: 21000,
       hpp: 5925,
@@ -457,9 +457,9 @@ export function createSeedProducts(): Product[] {
     {
       id: 'prod-2',
       sku: 'COF-002',
-      name: 'Kopi Susu Butterscotch (Iced)',
+      name: 'Ramuan Candala',
       category: 'Coffee',
-      price: 24000,
+      price: 25000,
       hpp: 9075,
       recipe: [
         { id: 'rec-7', materialId: 'mat-blend-5050', name: 'Blend 50:50 (18g)', qty: '18 gr', usageQty: 18, cost: 3150 },
@@ -479,9 +479,9 @@ export function createSeedProducts(): Product[] {
     {
       id: 'prod-3',
       sku: 'COF-003',
-      name: 'Kopi Susu Chocolate (Iced)',
+      name: 'Ramuan Kakao',
       category: 'Coffee',
-      price: 22000,
+      price: 23000,
       hpp: 8385,
       recipe: [
         { id: 'rec-14', materialId: 'mat-blend-5050', name: 'Blend 50:50 (18g)', qty: '18 gr', usageQty: 18, cost: 3150 },
@@ -500,7 +500,7 @@ export function createSeedProducts(): Product[] {
     {
       id: 'prod-4',
       sku: 'COF-004',
-      name: 'Salted Caramel (Iced)',
+      name: 'Ramuan Arunika',
       category: 'Coffee',
       price: 24000,
       hpp: 8250,
@@ -521,7 +521,7 @@ export function createSeedProducts(): Product[] {
     {
       id: 'prod-5',
       sku: 'COF-005',
-      name: 'Iced Coffee Vanilla',
+      name: 'Ramuan Selaras',
       category: 'Coffee',
       price: 24000,
       hpp: 8250,
@@ -712,7 +712,7 @@ export function createSeedProducts(): Product[] {
       sku: 'COF-015',
       name: 'Mont Blanc (Iced)',
       category: 'Coffee',
-      price: 24000,
+      price: 25000,
       hpp: 6945,
       recipe: [
         { id: 'rec-65', materialId: 'mat-blend-7030', name: 'Blend 70:30 (18g)', qty: '18 gr', usageQty: 18, cost: 3420 },
@@ -732,7 +732,7 @@ export function createSeedProducts(): Product[] {
       sku: 'COF-016',
       name: 'Dirty Latte (Iced)',
       category: 'Coffee',
-      price: 24000,
+      price: 25000,
       hpp: 7095,
       recipe: [
         { id: 'rec-70', materialId: 'mat-blend-7030', name: 'Blend 70:30 (18g)', qty: '18 gr', usageQty: 18, cost: 3420 },
@@ -827,7 +827,7 @@ export function createSeedProducts(): Product[] {
       sku: 'COF-021',
       name: 'Cold Brew Osmanthus',
       category: 'Coffee',
-      price: 22000,
+      price: 25000,
       hpp: 6971,
       recipe: [
         { id: 'rec-90', materialId: 'mat-blend-7030', name: 'Blend 70:30 (20g)', qty: '20 gr', usageQty: 20, cost: 3800 },
@@ -999,7 +999,7 @@ export function createSeedProducts(): Product[] {
     {
       id: 'prod-30',
       sku: 'TEA-001',
-      name: 'Osmanthus Tea (Iced)',
+      name: 'Reramu Rempah Arum',
       category: 'Non-Coffee',
       price: 18000,
       hpp: 3671,
