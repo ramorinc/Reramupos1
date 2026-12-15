@@ -392,11 +392,13 @@ export async function seedSupabaseDatabase(forceReset = false): Promise<PosDatab
   }
 
   try {
-    if (seed.rawMaterials.length > 0) {
-      await sb.from('raw_materials').upsert(seed.rawMaterials.map(toRawMaterialRow), { onConflict: 'id', ignoreDuplicates: true });
+    const seedMaterials = seed.rawMaterials ?? [];
+    const seedLogs = seed.materialLogs ?? [];
+    if (seedMaterials.length > 0) {
+      await sb.from('raw_materials').upsert(seedMaterials.map(toRawMaterialRow), { onConflict: 'id', ignoreDuplicates: true });
     }
-    if (seed.materialLogs.length > 0) {
-      await sb.from('material_logs').upsert(seed.materialLogs.map(toMaterialLogRow), { onConflict: 'id', ignoreDuplicates: true });
+    if (seedLogs.length > 0) {
+      await sb.from('material_logs').upsert(seedLogs.map(toMaterialLogRow), { onConflict: 'id', ignoreDuplicates: true });
     }
   } catch {
     // Ignore if tables not yet created
