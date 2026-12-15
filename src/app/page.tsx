@@ -904,6 +904,8 @@ export default function CoffeePosApp() {
       {showSettings && (
         <SettingsModal
           state={dbState}
+          isOwner={isOwner}
+          onStateReplaced={(nextState) => setDbState(nextState)}
           onClose={() => setShowSettings(false)}
           onNotify={showToast}
         />

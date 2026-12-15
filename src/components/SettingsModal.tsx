@@ -10,6 +10,8 @@ import {
   CheckCircle2,
   AlertTriangle,
   Settings,
+  RotateCcw,
+  Trash2,
 } from 'lucide-react';
 import {
   connectBluetoothPrinter,
@@ -26,11 +28,19 @@ import { toLocalDateKey } from '@/lib/format';
 
 interface SettingsModalProps {
   state: PosClientState;
+  isOwner?: boolean;
+  onStateReplaced?: (nextState: PosClientState) => void;
   onClose: () => void;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
-export function SettingsModal({ state, onClose, onNotify }: SettingsModalProps) {
+export function SettingsModal({
+  state,
+  isOwner = false,
+  onStateReplaced,
+  onClose,
+  onNotify,
+}: SettingsModalProps) {
   const initial = loadPrinterSettings();
   const [printMode, setPrintMode] = useState<PrintMode>(initial.printMode);
   const [paperSize, setPaperSize] = useState<PaperSize>(initial.paperSize);
@@ -42,6 +52,35 @@ export function SettingsModal({ state, onClose, onNotify }: SettingsModalProps) 
   );
   const [connecting, setConnecting] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [confirmResetMode, setConfirmResetMode] = useState<'transactions_only' | 'full_reset' | null>(null);
+  const [resetting, setResetting] = useState(false);
+
+  const handleExecuteReset = async (mode: 'transactions_only' | 'full_reset') => {
+    setResetting(true);
+    try {
+      const res = await fetch('/api/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal mereset data POS.');
+      }
+      onStateReplaced?.(data);
+      setConfirmResetMode(null);
+      onNotify(
+        'success',
+        mode === 'transactions_only'
+          ? 'Semua transaksi, open bill, pengeluaran, dan shift berhasil direset.'
+          : 'Data POS berhasil direset & 37 menu Reramu dimuat ulang.'
+      );
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Gagal mereset data POS.');
+    } finally {
+      setResetting(false);
+    }
+  };
 
   const handleSavePrinterConfig = (nextMode: PrintMode, nextPaper: PaperSize) => {
     setPrintMode(nextMode);
@@ -343,6 +382,67 @@ export function SettingsModal({ state, onClose, onNotify }: SettingsModalProps) 
               </button>
             </div>
           </section>
+          {/* Reset Data POS (Owner Only) */}
+          {isOwner && (
+            <section className="space-y-3 pt-2 border-t border-[#E5DBBF]">
+              <div className="flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 text-rose-700" />
+                <h3 className="text-sm font-extrabold text-[#3D190B]">Reset Data POS (Owner)</h3>
+              </div>
+              <p className="text-[11px] text-[#6B5344]">
+                Gunakan untuk membersihkan data transaksi uji coba sebelum mulai operasional atau memuat ulang seluruh 37 menu standar Reramu.
+              </p>
+
+              {confirmResetMode ? (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 space-y-2.5">
+                  <p className="text-xs font-bold text-rose-900">
+                    {confirmResetMode === 'transactions_only'
+                      ? 'Konfirmasi: Hapus SEMUA transaksi, open bill, pengeluaran, dan shift? (Menu & bahan baku tetap aman)'
+                      : 'Konfirmasi: Hapus semua transaksi DAN ganti seluruh menu & bahan baku ke 37 menu standar Reramu?'}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={resetting}
+                      onClick={() => handleExecuteReset(confirmResetMode)}
+                      className="px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{resetting ? 'Memproses...' : 'Ya, Hapus Sekarang'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={resetting}
+                      onClick={() => setConfirmResetMode(null)}
+                      className="px-3.5 py-2 rounded-xl border border-[#E5DBBF] bg-white hover:bg-[#F7F4E9] text-[#3D190B] text-xs font-bold cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetMode('transactions_only')}
+                    className="py-2.5 px-4 rounded-xl border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Reset Semua Transaksi</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetMode('full_reset')}
+                    className="py-2.5 px-4 rounded-xl border border-[#601923]/40 bg-[#F7F4E9] hover:bg-[#EFEBDA] text-[#601923] text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Reset & Muat 37 Menu</span>
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
         </div>
       </div>
     </div>
