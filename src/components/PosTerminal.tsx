@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   ShoppingBag,
@@ -15,6 +15,9 @@ import {
   X,
   Clock,
   ChefHat,
+  ChevronLeft,
+  ChevronRight,
+  Star,
 } from 'lucide-react';
 import { SHOP_CONFIG, TABLE_NUMBERS } from '@/lib/config';
 import { formatIDR, formatTimeID } from '@/lib/format';
@@ -24,7 +27,6 @@ import {
   OrderType,
   PaymentMethod,
   Product,
-  ProductCategory,
   Shift,
   Transaction,
 } from '@/lib/types';
@@ -62,12 +64,14 @@ interface PosTerminalProps {
   onNavigateToShift: () => void;
 }
 
-const CATEGORIES: Array<'Semua' | ProductCategory> = [
-  'Semua',
-  'Coffee',
-  'Non-Coffee',
-  'Snack',
-  'Main Course',
+const BEST_SELLER_STORAGE_KEY = 'reramu_best_seller_skus';
+const DEFAULT_BEST_SELLER_SKUS = [
+  'COF-001', // Ramuan Sukma
+  'COF-002', // Ramuan Candala
+  'COF-006', // Americano (Iced)
+  'COF-011', // Latte (Iced)
+  'NCF-001', // Matcha Latte (Iced)
+  'TEA-001', // Reramu Rempah Arum
 ];
 
 export function PosTerminal({
@@ -80,7 +84,36 @@ export function PosTerminal({
   onNavigateToShift,
 }: PosTerminalProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<'Semua' | ProductCategory>('Semua');
+  const [activeSlide, setActiveSlide] = useState(0);
+  const sliderRef = useRef<HTMLDivElement | null>(null);
+  const [bestSellerSkus, setBestSellerSkus] = useState<string[]>(DEFAULT_BEST_SELLER_SKUS);
+  const [showBestSellerModal, setShowBestSellerModal] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(BEST_SELLER_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setBestSellerSkus(parsed.filter((s): s is string => typeof s === 'string'));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleBestSellerSku = (sku: string) => {
+    setBestSellerSkus((prev) => {
+      const next = prev.includes(sku) ? prev.filter((s) => s !== sku) : [...prev, sku];
+      try {
+        window.localStorage.setItem(BEST_SELLER_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orderType, setOrderType] = useState<OrderType>('Dine-in');
   const [tableNumber, setTableNumber] = useState<string>(TABLE_NUMBERS[0]);
@@ -118,15 +151,62 @@ export function PosTerminal({
     [openBills, activeBillId]
   );
 
+  const sortedProducts = useMemo(
+    () => [...products].sort((a, b) => a.name.localeCompare(b.name, 'id')),
+    [products]
+  );
+
+  const slideGroups = useMemo(() => {
+    const byName = (arr: Product[]) => [...arr].sort((a, b) => a.name.localeCompare(b.name, 'id'));
+    const bestSellerSet = new Set(bestSellerSkus);
+    const bestSellers = byName(sortedProducts.filter((p) => bestSellerSet.has(p.sku)));
+    const coffee = byName(sortedProducts.filter((p) => p.category === 'Coffee'));
+    const nonCoffee = byName(
+      sortedProducts.filter((p) => p.category === 'Non-Coffee' && !p.sku.startsWith('TEA-'))
+    );
+    const tea = byName(sortedProducts.filter((p) => p.sku.startsWith('TEA-')));
+    const others = byName(
+      sortedProducts.filter(
+        (p) => p.category !== 'Coffee' && p.category !== 'Non-Coffee' && !p.sku.startsWith('TEA-')
+      )
+    );
+    const groups = [
+      { key: 'best-seller', label: 'Best Seller', accent: 'bg-[#C4821D]', items: bestSellers, alwaysShow: true },
+      { key: 'coffee', label: 'Coffee', accent: 'bg-[#601923]', items: coffee, alwaysShow: false },
+      { key: 'non-coffee', label: 'Non-Coffee', accent: 'bg-[#487643]', items: nonCoffee, alwaysShow: false },
+      { key: 'tea', label: 'Tea Series', accent: 'bg-[#B37A1E]', items: tea, alwaysShow: false },
+    ];
+    if (others.length > 0) {
+      groups.push({ key: 'others', label: 'Lainnya', accent: 'bg-[#89895D]', items: others, alwaysShow: false });
+    }
+    return groups.filter((g) => g.alwaysShow || g.items.length > 0);
+  }, [sortedProducts, bestSellerSkus]);
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return products.filter((p) => {
-      const matchCat = selectedCategory === 'Semua' || p.category === selectedCategory;
-      const matchQuery =
-        !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
-      return matchCat && matchQuery;
-    });
-  }, [products, selectedCategory, searchQuery]);
+    if (!q) return [];
+    return sortedProducts.filter(
+      (p) => p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q)
+    );
+  }, [sortedProducts, searchQuery]);
+
+  const goToSlide = (idx: number) => {
+    const clamped = Math.max(0, Math.min(slideGroups.length - 1, idx));
+    setActiveSlide(clamped);
+    const el = sliderRef.current;
+    if (el) {
+      el.scrollTo({ left: clamped * el.clientWidth, behavior: 'smooth' });
+    }
+  };
+
+  const handleSliderScroll = () => {
+    const el = sliderRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const idx = Math.round(el.scrollLeft / el.clientWidth);
+    if (idx !== activeSlide && idx >= 0 && idx < slideGroups.length) {
+      setActiveSlide(idx);
+    }
+  };
 
   const subtotal = useMemo(
     () => cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
@@ -512,44 +592,53 @@ export function PosTerminal({
           </div>
         )}
 
-        {/* Compact Search, Categories & Open Bill in 1 Bar */}
-        <div className="bg-white/95 backdrop-blur-xs rounded-2xl border border-[#E5DBBF] p-2 mb-2 flex flex-wrap items-center gap-1.5 shadow-xs">
-          <div className="relative flex-1 min-w-[160px]">
+        {/* Compact Search, Slide Tabs & Open Bill in 1 Bar */}
+        <div className="bg-white/95 backdrop-blur-xs rounded-2xl border border-[#E5DBBF] p-2 mb-2.5 flex flex-wrap items-center gap-1.5 shadow-xs">
+          <div className="relative flex-1 min-w-[150px]">
             <Search className="w-3.5 h-3.5 text-[#89895D] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari menu..."
-              className="w-full pl-8 pr-2.5 py-1.5 rounded-xl border border-[#E5DBBF] bg-[#EFEBDA]/70 text-xs text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#601923]/20 focus:border-[#601923]"
+              className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-[#E5DBBF] bg-[#EFEBDA]/70 text-xs text-[#3D190B] placeholder:text-[#89895D] focus:outline-none focus:ring-2 focus:ring-[#601923]/20 focus:border-[#601923]"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#89895D] hover:text-[#601923] cursor-pointer"
+                aria-label="Hapus pencarian"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-            {CATEGORIES.filter((cat) => cat === 'Semua' || products.some((p) => p.category === cat)).map((cat) => {
-              const active = selectedCategory === cat;
-              const count =
-                cat === 'Semua'
-                  ? products.length
-                  : products.filter((p) => p.category === cat).length;
+            {slideGroups.map((group, idx) => {
+              const active = !searchQuery.trim() && activeSlide === idx;
               return (
                 <button
-                  key={cat}
+                  key={group.key}
                   type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all flex items-center gap-1 cursor-pointer ${
+                  onClick={() => {
+                    setSearchQuery('');
+                    goToSlide(idx);
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                     active
                       ? 'bg-[#601923] text-[#EFEBDA] shadow-xs'
                       : 'bg-[#F7F4E9] text-[#6B5344] border border-[#E5DBBF] hover:border-[#601923]/40'
                   }`}
                 >
-                  <span>{cat}</span>
+                  <span>{group.label}</span>
                   <span
-                    className={`px-1 rounded-full text-[9px] ${
+                    className={`px-1.5 py-0.2 rounded-full text-[9px] ${
                       active ? 'bg-white/20 text-white' : 'bg-[#E5DBBF]/80 text-[#3D190B]'
                     }`}
                   >
-                    {count}
+                    {group.items.length}
                   </span>
                 </button>
               );
@@ -559,84 +648,236 @@ export function PosTerminal({
           <button
             type="button"
             onClick={() => setShowOpenBillsModal(true)}
-            className="px-2.5 py-1.5 rounded-xl bg-[#EFEBDA] border border-[#E5DBBF] hover:border-[#601923] text-[#601923] text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+            className="px-2.5 py-1.5 rounded-full bg-[#EFEBDA] border border-[#E5DBBF] hover:border-[#601923] text-[#601923] text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
           >
             <ClipboardList className="w-3.5 h-3.5" />
             <span>Bill ({openBills.length})</span>
           </button>
         </div>
 
-        {/* 1-Full-Page Product Tile Grid */}
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 xl:grid-cols-8 gap-1.5 sm:gap-2 pb-16">
-          {filteredProducts.map((product) => {
-            const isOutOfStock = !product.isAvailable || product.stock <= 0;
-            const isLowStock = !isOutOfStock && product.stock <= product.minStock;
-            const inCartQty = cart
-              .filter((c) => c.productId === product.id)
-              .reduce((s, c) => s + c.quantity, 0);
+        {/* Search Results or Horizontal Slideable Menu List (Non-Boxy) */}
+        {searchQuery.trim() ? (
+          <div className="bg-white rounded-2xl border border-[#E5DBBF] shadow-xs overflow-hidden mb-16">
+            <div className="px-4 py-2 bg-[#EFEBDA]/70 border-b border-[#E5DBBF] flex items-center justify-between text-xs font-bold text-[#601923]">
+              <span>Hasil Pencarian &ldquo;{searchQuery.trim()}&rdquo;</span>
+              <span className="text-[11px] text-[#6B5344]">{filteredProducts.length} menu</span>
+            </div>
+            {filteredProducts.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#6B5344]">
+                Tidak ada menu yang cocok dengan pencarian &ldquo;{searchQuery}&rdquo;.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-x-6 px-3 py-1">
+                {filteredProducts.map((product) => {
+                  const isOutOfStock = !product.isAvailable || product.stock <= 0;
+                  const isLowStock = !isOutOfStock && product.stock <= product.minStock;
+                  const inCartQty = cart
+                    .filter((c) => c.productId === product.id)
+                    .reduce((s, c) => s + c.quantity, 0);
+                  const dotColor =
+                    product.category === 'Coffee'
+                      ? 'bg-[#601923]'
+                      : product.sku.startsWith('TEA-')
+                        ? 'bg-[#B37A1E]'
+                        : 'bg-[#487643]';
+                  return (
+                    <button
+                      key={product.id}
+                      type="button"
+                      disabled={isOutOfStock}
+                      onClick={() => setSelectedProduct(product)}
+                      className={`w-full text-left py-2.5 px-2.5 border-b border-[#EFEBDA] flex items-center justify-between gap-3 transition rounded-xl ${
+                        isOutOfStock
+                          ? 'opacity-50 cursor-not-allowed'
+                          : inCartQty > 0
+                            ? 'bg-[#EFEBDA]/75 cursor-pointer'
+                            : 'hover:bg-[#EFEBDA]/50 active:bg-[#EFEBDA] cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-bold text-[#3D190B] truncate">
+                            {product.name}
+                          </p>
+                          <p className="text-[10px] text-[#89895D]">
+                            {isOutOfStock ? 'Habis' : isLowStock ? `Menipis (${product.stock})` : `Stok ${product.stock}`}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-xs sm:text-sm font-mono font-extrabold text-[#601923]">
+                          {formatIDR(product.price)}
+                        </span>
+                        {inCartQty > 0 ? (
+                          <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-[#601923] text-white text-[11px] font-extrabold flex items-center justify-center">
+                            {inCartQty}
+                          </span>
+                        ) : (
+                          <span className="w-6 h-6 rounded-full bg-[#EFEBDA] text-[#601923] flex items-center justify-center">
+                            <Plus className="w-3.5 h-3.5" />
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="pb-16">
+            {/* Subtle Slide Indicator & Nav */}
+            <div className="flex items-center justify-between px-1 mb-1.5">
+              <div className="flex items-center gap-1.5">
+                {slideGroups.map((g, idx) => (
+                  <button
+                    key={g.key}
+                    type="button"
+                    onClick={() => goToSlide(idx)}
+                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                      activeSlide === idx ? 'w-6 bg-[#601923]' : 'w-2 bg-[#D6CCB2]'
+                    }`}
+                    aria-label={`Slide ${g.label}`}
+                  />
+                ))}
+                <span className="text-[11px] text-[#6B5344] font-medium ml-1">
+                  Geser kanan/kiri untuk ganti kategori
+                </span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => goToSlide(activeSlide - 1)}
+                  disabled={activeSlide === 0}
+                  className="p-1 rounded-full bg-white border border-[#E5DBBF] text-[#601923] disabled:opacity-35 cursor-pointer"
+                  aria-label="Kategori sebelumnya"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToSlide(activeSlide + 1)}
+                  disabled={activeSlide >= slideGroups.length - 1}
+                  className="p-1 rounded-full bg-white border border-[#E5DBBF] text-[#601923] disabled:opacity-35 cursor-pointer"
+                  aria-label="Kategori berikutnya"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
 
-            const accentColor =
-              product.category === 'Coffee'
-                ? 'bg-[#601923]'
-                : product.name.toLowerCase().includes('tea') || product.name.toLowerCase().includes('reramu')
-                  ? 'bg-[#B37A1E]'
-                  : 'bg-[#487643]';
-
-            return (
-              <button
-                key={product.id}
-                type="button"
-                disabled={isOutOfStock}
-                onClick={() => setSelectedProduct(product)}
-                className={`group relative text-left rounded-xl bg-white border transition-all duration-150 overflow-hidden flex flex-col justify-between min-h-[76px] sm:min-h-[82px] ${
-                  isOutOfStock
-                    ? 'border-[#E5DBBF] opacity-55 cursor-not-allowed'
-                    : inCartQty > 0
-                      ? 'border-[#601923] ring-1 ring-[#601923]/30 shadow-sm cursor-pointer active:scale-[0.97]'
-                      : 'border-[#E5DBBF] shadow-2xs hover:border-[#601923]/50 hover:shadow-md cursor-pointer active:scale-[0.97]'
-                }`}
-              >
-                <div className={`h-1 w-full ${accentColor}`} />
-
-                <div className="p-2 flex-1 flex flex-col justify-between gap-1">
-                  <div className="flex items-start justify-between gap-1">
-                    <h3 className="text-[11px] font-bold text-[#3D190B] line-clamp-2 leading-tight">
-                      {product.name}
-                    </h3>
-                    {inCartQty > 0 && (
-                      <span className="w-5 h-5 rounded-full bg-[#601923] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0 shadow-xs">
-                        {inCartQty}
+            {/* Horizontal Snap Slides */}
+            <div
+              ref={sliderRef}
+              onScroll={handleSliderScroll}
+              className="flex overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar gap-3"
+            >
+              {slideGroups.map((group) => (
+                <div
+                  key={group.key}
+                  className="w-full shrink-0 snap-start bg-white rounded-2xl border border-[#E5DBBF] shadow-xs overflow-hidden"
+                >
+                  <div className="px-4 py-2 bg-[#EFEBDA]/70 border-b border-[#E5DBBF] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {group.key === 'best-seller' ? (
+                        <Star className="w-3.5 h-3.5 text-[#C4821D] fill-[#C4821D]" />
+                      ) : (
+                        <span className={`w-2.5 h-2.5 rounded-full ${group.accent}`} />
+                      )}
+                      <h2 className="text-xs sm:text-sm font-extrabold text-[#3D190B] uppercase tracking-wide">
+                        {group.label} · A–Z
+                      </h2>
+                      <span className="text-[11px] font-semibold text-[#6B5344]">
+                        ({group.items.length})
                       </span>
+                    </div>
+                    {group.key === 'best-seller' && (
+                      <button
+                        type="button"
+                        onClick={() => setShowBestSellerModal(true)}
+                        className="px-2.5 py-1 rounded-full bg-white border border-[#E5DBBF] hover:border-[#601923] text-[11px] font-bold text-[#601923] flex items-center gap-1 cursor-pointer"
+                      >
+                        <Star className="w-3 h-3 text-[#C4821D]" />
+                        <span>Atur Best Seller</span>
+                      </button>
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-1 pt-0.5">
-                    <span className="text-[11px] font-mono font-extrabold text-[#601923]">
-                      {formatIDR(product.price)}
-                    </span>
-                    <span
-                      className={`text-[9px] font-bold px-1 py-0.5 rounded ${
-                        isOutOfStock
-                          ? 'bg-rose-100 text-rose-700'
-                          : isLowStock
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'text-[#89895D]'
-                      }`}
-                    >
-                      {isOutOfStock ? 'Habis' : `${product.stock}`}
-                    </span>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
+                  {group.items.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-[#6B5344] space-y-2">
+                      <p>Belum ada menu di kategori Best Seller.</p>
+                      <button
+                        type="button"
+                        onClick={() => setShowBestSellerModal(true)}
+                        className="px-3 py-1.5 rounded-full bg-[#601923] text-white font-bold text-xs cursor-pointer"
+                      >
+                        + Pilih Menu Best Seller
+                      </button>
+                    </div>
+                  ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 md:gap-x-6 px-3 py-1">
+                    {group.items.map((product) => {
+                      const isOutOfStock = !product.isAvailable || product.stock <= 0;
+                      const isLowStock = !isOutOfStock && product.stock <= product.minStock;
+                      const inCartQty = cart
+                        .filter((c) => c.productId === product.id)
+                        .reduce((s, c) => s + c.quantity, 0);
 
-          {filteredProducts.length === 0 && (
-            <div className="col-span-full rounded-2xl bg-white border border-[#E5DBBF] p-8 text-center text-xs text-[#6B5344]">
-              Tidak ada menu yang cocok dengan pencarian &ldquo;{searchQuery}&rdquo;.
+                      return (
+                        <button
+                          key={product.id}
+                          type="button"
+                          disabled={isOutOfStock}
+                          onClick={() => setSelectedProduct(product)}
+                          className={`w-full text-left py-2.5 px-2.5 border-b border-[#EFEBDA] flex items-center justify-between gap-3 transition rounded-xl ${
+                            isOutOfStock
+                              ? 'opacity-50 cursor-not-allowed'
+                              : inCartQty > 0
+                                ? 'bg-[#EFEBDA]/80 cursor-pointer'
+                                : 'hover:bg-[#EFEBDA]/45 active:bg-[#EFEBDA] cursor-pointer'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${group.accent}`} />
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-bold text-[#3D190B] truncate">
+                                {product.name}
+                              </p>
+                              <p className="text-[10px] text-[#89895D]">
+                                {isOutOfStock
+                                  ? 'Habis'
+                                  : isLowStock
+                                    ? `Stok menipis (${product.stock})`
+                                    : `Stok ${product.stock}`}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs sm:text-sm font-mono font-extrabold text-[#601923]">
+                              {formatIDR(product.price)}
+                            </span>
+                            {inCartQty > 0 ? (
+                              <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-[#601923] text-white text-[11px] font-extrabold flex items-center justify-center">
+                                {inCartQty}
+                              </span>
+                            ) : (
+                              <span className="w-6 h-6 rounded-full bg-[#EFEBDA] text-[#601923] flex items-center justify-center">
+                                <Plus className="w-3.5 h-3.5" />
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  )}
+                </div>
+              ))}
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Floating Cart Button (All Screen Sizes) */}
@@ -985,6 +1226,60 @@ export function PosTerminal({
 
       {completedTx && (
         <ReceiptModal transaction={completedTx} onClose={() => setCompletedTx(null)} />
+      )}
+
+      {/* Best Seller Picker Modal */}
+      {showBestSellerModal && (
+        <div className="fixed inset-0 z-50 bg-[#3D190B]/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="w-full max-w-2xl max-h-[88vh] bg-white rounded-2xl border border-[#E5DBBF] shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-4 py-3 bg-[#EFEBDA] border-b border-[#E5DBBF] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Star className="w-4 h-4 text-[#C4821D] fill-[#C4821D]" />
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#3D190B]">Atur Menu Best Seller</h3>
+                  <p className="text-[11px] text-[#6B5344]">
+                    Ketuk menu untuk memasukkan atau menghapus dari tab Best Seller ({bestSellerSkus.length} dipilih)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBestSellerModal(false)}
+                className="px-3 py-1.5 rounded-xl bg-[#601923] text-white text-xs font-bold cursor-pointer"
+              >
+                Selesai
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {sortedProducts.map((p) => {
+                const isSelected = bestSellerSkus.includes(p.sku);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => toggleBestSellerSku(p.sku)}
+                    className={`w-full text-left px-3 py-2 rounded-xl border flex items-center justify-between gap-2 transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#FFF8E6] border-[#C4821D] text-[#3D190B]'
+                        : 'bg-white border-[#E5DBBF] text-[#6B5344] hover:bg-[#EFEBDA]/40'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold truncate text-[#3D190B]">{p.name}</p>
+                      <p className="text-[10px] text-[#89895D]">{formatIDR(p.price)}</p>
+                    </div>
+                    <Star
+                      className={`w-4 h-4 shrink-0 ${
+                        isSelected ? 'text-[#C4821D] fill-[#C4821D]' : 'text-[#D6CCB2]'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
