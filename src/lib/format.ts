@@ -61,6 +61,7 @@ export function buildWhatsAppReceiptText(tx: Transaction): string {
   const lines: string[] = [
     `*${SHOP_CONFIG.name}*`,
     `${SHOP_CONFIG.address}`,
+    ...(SHOP_CONFIG.phone ? [`Telp: ${SHOP_CONFIG.phone}`] : []),
     `--------------------------------`,
     `No. Struk : ${tx.invoiceNumber}`,
     `Tanggal   : ${formatDateTimeID(tx.createdAt)}`,
@@ -88,6 +89,9 @@ export function buildWhatsAppReceiptText(tx: Transaction): string {
   }
   lines.push(`--------------------------------`);
   lines.push(`Terima kasih telah berkunjung ke ${SHOP_CONFIG.name}!`);
+  if (SHOP_CONFIG.instagram) {
+    lines.push(`Instagram: ${SHOP_CONFIG.instagram}`);
+  }
 
   return lines.join('\n');
 }

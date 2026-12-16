@@ -169,7 +169,7 @@ export async function printEscPosReceipt(tx: Transaction, paperSize: PaperSize):
   const lines: string[] = [
     SHOP_CONFIG.name.toUpperCase(),
     SHOP_CONFIG.address,
-    `Telp: ${SHOP_CONFIG.phone}`,
+    ...(SHOP_CONFIG.phone ? [`Telp: ${SHOP_CONFIG.phone}`] : []),
     sep,
     padRow('No:', tx.invoiceNumber, width),
     padRow('Waktu:', formatDateTimeID(tx.createdAt), width),
@@ -198,6 +198,9 @@ export async function printEscPosReceipt(tx: Transaction, paperSize: PaperSize):
   }
   lines.push(sep);
   lines.push('Terima kasih telah berkunjung!');
+  if (SHOP_CONFIG.instagram) {
+    lines.push(`Instagram: ${SHOP_CONFIG.instagram}`);
+  }
 
   await sendBytesToPrinter(buildEscPosBytes(lines));
 }
@@ -254,11 +257,12 @@ export async function printShiftEscPos(
 
 export async function printKotEscPos(
   kot: {
+    invoiceNumber?: string;
     orderType: OrderType;
     tableNumber: string;
-    customerName: string;
+    customerName?: string;
     cashierName: string;
-    items: CartItem[];
+    items: Array<Pick<CartItem, 'productName' | 'quantity' | 'modifierSummary' | 'modifiers'>>;
   },
   paperSize: PaperSize
 ): Promise<void> {
@@ -266,8 +270,9 @@ export async function printKotEscPos(
   const sep = '-'.repeat(width);
   const lines: string[] = [
     SHOP_CONFIG.name.toUpperCase(),
-    'TIKET BAR / DAPUR (KOT)',
+    'CAPTAIN ORDER / TIKET BAR & DAPUR (KOT)',
     sep,
+    ...(kot.invoiceNumber ? [padRow('No:', kot.invoiceNumber, width)] : []),
     padRow('Tipe:', kot.tableNumber ? `${kot.orderType} (${kot.tableNumber})` : kot.orderType, width),
     padRow('Kasir:', kot.cashierName, width),
     padRow('Waktu:', formatDateTimeID(new Date().toISOString()), width),
@@ -282,7 +287,7 @@ export async function printKotEscPos(
     if (item.modifierSummary) {
       lines.push(`   ${item.modifierSummary}`);
     }
-    if (item.modifiers.note) {
+    if (item.modifiers?.note) {
       lines.push(`   * CATATAN: ${item.modifiers.note}`);
     }
   }

@@ -3,9 +3,9 @@ import { AddonOption, VoucherOption } from './types';
 export const SHOP_CONFIG = {
   name: 'Reramu Coffee House',
   tagline: 'Specialty Coffee & Artisan Kitchen',
-  address: 'Jl. Pangeran Diponegoro, Dusun III, Kragilan, Kec. Mojosongo, Kabupaten Boyolali, Jawa Tengah 57323',
-  phone: '0812-8899-4455',
-  instagram: '@reramucoffeeshop',
+  address: 'Jl. Pangeran Diponegoro, Kragilan, Kec. Mojosongo, Kabupaten Boyolali, Jawa Tengah 57323',
+  phone: '',
+  instagram: '@reramu.coffee',
   taxRate: 0, // Tanpa PB1
   managerPin: '123456',
   defaultCashier: 'Raka Pratama',

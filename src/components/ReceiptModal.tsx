@@ -1,11 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Printer, MessageCircle, X, Coffee } from 'lucide-react';
+import { Printer, MessageCircle, X } from 'lucide-react';
 import { SHOP_CONFIG } from '@/lib/config';
-import { buildWhatsAppReceiptText, formatDateTimeID, formatIDR } from '@/lib/format';
+import { buildWhatsAppReceiptText, formatDateTimeID, formatIDR, formatTimeID } from '@/lib/format';
 import { Transaction } from '@/lib/types';
-import { getConnectedBluetoothPrinterName, loadPrinterSettings, printEscPosReceipt } from '@/lib/printer';
+import {
+  getConnectedBluetoothPrinterName,
+  loadPrinterSettings,
+  printEscPosReceipt,
+  printKotEscPos,
+} from '@/lib/printer';
 
 interface ReceiptModalProps {
   transaction: Transaction;
@@ -18,12 +23,29 @@ export function ReceiptModal({ transaction, onClose }: ReceiptModalProps) {
   const [printingBt, setPrintingBt] = useState(false);
   const [btError, setBtError] = useState('');
 
+  const barItems = transaction.items.filter(
+    (i) => i.category === 'Coffee' || i.category === 'Non-Coffee'
+  );
+  const kitchenItems = transaction.items.filter(
+    (i) => i.category === 'Snack' || i.category === 'Main Course'
+  );
+
   const handlePrint = async () => {
     setBtError('');
     if (printerCfg.printMode === 'bluetooth' && getConnectedBluetoothPrinterName()) {
       setPrintingBt(true);
       try {
         await printEscPosReceipt(transaction, paperSize);
+        await printKotEscPos(
+          {
+            invoiceNumber: transaction.invoiceNumber,
+            orderType: transaction.orderType,
+            tableNumber: transaction.tableNumber,
+            cashierName: transaction.cashierName,
+            items: transaction.items,
+          },
+          paperSize
+        );
         return;
       } catch (err) {
         setBtError(
@@ -50,7 +72,7 @@ export function ReceiptModal({ transaction, onClose }: ReceiptModalProps) {
         {/* Header Controls */}
         <div className="flex items-center justify-between px-5 py-3.5 bg-[#EFEBDA] border-b border-[#E5DBBF]">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-[#3D190B]">Pratinjau Struk Digital</span>
+            <span className="text-sm font-bold text-[#3D190B]">Pratinjau Struk &amp; KOT</span>
             <div className="flex rounded-lg bg-[#E5DBBF]/60 p-0.5 text-xs font-semibold">
               {(['58mm', '80mm'] as const).map((sz) => (
                 <button
@@ -77,21 +99,28 @@ export function ReceiptModal({ transaction, onClose }: ReceiptModalProps) {
           </button>
         </div>
 
-        {/* Thermal Receipt Preview */}
+        {/* Thermal Receipt + Captain Order / KOT Preview */}
         <div className="flex-1 overflow-y-auto bg-[#F3ECE4] p-6 flex justify-center">
           <div
             id="thermal-receipt-print"
-            className={`bg-white text-[#1E140E] font-mono text-xs p-5 shadow-md border border-[#E6DACD] transition-all ${
+            className={`bg-white text-[#1E140E] font-mono text-xs p-5 shadow-md border border-[#E6DACD] transition-all h-fit ${
               paperSize === '58mm' ? 'w-[240px]' : 'w-[320px]'
             }`}
           >
+            {/* 1. STRUK PELANGGAN */}
             <div className="text-center space-y-1 pb-3 border-b border-dashed border-[#9C9678]">
               <div className="flex justify-center">
-                <Coffee className="w-5 h-5 text-[#601923]" />
+                <img
+                  src="/reramu-logo.png"
+                  alt={SHOP_CONFIG.name}
+                  className="w-11 h-11 object-contain"
+                />
               </div>
               <p className="font-bold text-sm uppercase tracking-wide">{SHOP_CONFIG.name}</p>
               <p className="text-[10px] text-[#5E4A3E] leading-tight">{SHOP_CONFIG.address}</p>
-              <p className="text-[10px] text-[#5E4A3E]">Telp: {SHOP_CONFIG.phone}</p>
+              {SHOP_CONFIG.phone && (
+                <p className="text-[10px] text-[#5E4A3E]">Telp: {SHOP_CONFIG.phone}</p>
+              )}
             </div>
 
             <div className="py-2.5 space-y-0.5 text-[11px] border-b border-dashed border-[#9C9678]">
@@ -173,6 +202,67 @@ export function ReceiptModal({ transaction, onClose }: ReceiptModalProps) {
               <p className="font-semibold">Terima kasih atas kunjungan Anda!</p>
               <p>Instagram: {SHOP_CONFIG.instagram}</p>
             </div>
+
+            {/* 2. CAPTAIN ORDER / KOT (OTOMATIS TERCETAK BERSAMA STRUK) */}
+            <div className="mt-5 pt-4 border-t-2 border-dashed border-[#3D190B] print:mt-0 print:pt-2 print:border-t-0 print:break-before-page">
+              <div className="text-center border-b border-dashed border-[#3D190B] pb-2 space-y-0.5">
+                <p className="text-[10px] font-bold tracking-widest uppercase text-[#5E4A3E]">
+                  {SHOP_CONFIG.name}
+                </p>
+                <p className="text-xs font-extrabold uppercase">CAPTAIN ORDER / KOT</p>
+                <p className="text-[11px] font-bold">
+                  {transaction.orderType.toUpperCase()}
+                  {transaction.tableNumber ? ` · ${transaction.tableNumber}` : ''}
+                </p>
+                <p className="text-[10px] text-[#5E4A3E]">
+                  {transaction.invoiceNumber} · {formatTimeID(transaction.createdAt)} ·{' '}
+                  {transaction.cashierName}
+                </p>
+              </div>
+
+              {barItems.length > 0 && (
+                <div className="pt-2.5 space-y-1.5">
+                  <p className="text-[10px] font-extrabold uppercase bg-[#EFEBDA] px-1.5 py-0.5 rounded">
+                    BARISTA ({barItems.reduce((s, i) => s + i.quantity, 0)})
+                  </p>
+                  {barItems.map((it) => (
+                    <div key={`kot-${it.id}`} className="border-b border-dotted border-[#D5C7BA] pb-1">
+                      <p className="font-bold text-xs">
+                        {it.quantity}x {it.productName}
+                      </p>
+                      {it.modifierSummary && (
+                        <p className="text-[10px] text-[#543A2C] pl-4">{it.modifierSummary}</p>
+                      )}
+                      {it.modifiers?.note && (
+                        <p className="text-[10px] font-bold text-[#601923] pl-4">
+                          * {it.modifiers.note}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {kitchenItems.length > 0 && (
+                <div className="pt-2.5 space-y-1.5">
+                  <p className="text-[10px] font-extrabold uppercase bg-[#EFEBDA] px-1.5 py-0.5 rounded">
+                    DAPUR / SNACK ({kitchenItems.reduce((s, i) => s + i.quantity, 0)})
+                  </p>
+                  {kitchenItems.map((it) => (
+                    <div key={`kot-${it.id}`} className="border-b border-dotted border-[#D5C7BA] pb-1">
+                      <p className="font-bold text-xs">
+                        {it.quantity}x {it.productName}
+                      </p>
+                      {it.modifiers?.note && (
+                        <p className="text-[10px] font-bold text-[#601923] pl-4">
+                          * {it.modifiers.note}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -193,8 +283,8 @@ export function ReceiptModal({ transaction, onClose }: ReceiptModalProps) {
             {printingBt
               ? 'Mencetak...'
               : printerCfg.printMode === 'bluetooth' && getConnectedBluetoothPrinterName()
-                ? `Cetak BT (${paperSize})`
-                : `Cetak Thermal (${paperSize})`}
+                ? `Cetak Struk + KOT (${paperSize})`
+                : `Cetak Struk + KOT (${paperSize})`}
           </button>
           <button
             type="button"
