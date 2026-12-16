@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.reramupos1.twa",
+        "sha256_cert_fingerprints": ["1B:77:EB:1C:03:60:52:77:5D:BA:5D:6D:1C:5F:C6:20:99:99:24:6A:E8:70:D5:2B:19:1F:63:AF:B0:65:8A:7B"]
+      }
+    }]
